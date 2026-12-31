@@ -144,10 +144,77 @@ class ProjectRepository(private val bootstrap: UbuntuBootstrap) {
                 webDir.mkdirs()
                 populateTemplate(webDir, ProjectTemplate.WEB)
             }
+            val botDir = File(projectsDir, "TelegramBot")
+            if (!botDir.exists()) {
+                botDir.mkdirs()
+                populateTemplate(botDir, ProjectTemplate.TELEGRAM_BOT)
+            }
         }
 
         fun populateTemplate(dir: File, template: ProjectTemplate) {
             when (template) {
+                ProjectTemplate.TELEGRAM_BOT -> {
+                    File(dir, "bot.py").writeText(
+                        """
+                        #!/usr/bin/env python3
+                        \"\"\"
+                        ZX Linux Telegram Bot Polling Runner
+                        Works out-of-the-box using Python standard library (zero pip required!).
+                        You can also replace this with python-telegram-bot, aiogram, or pyTelegramBotAPI.
+                        \"\"\"
+                        import json
+                        import os
+                        import platform
+                        import time
+                        import urllib.request
+
+                        TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN") or ""
+
+                        def tg_api(method, payload=None):
+                            url = f"https://api.telegram.org/bot{TOKEN}/{method}"
+                            data = json.dumps(payload or {}).encode("utf-8")
+                            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+                            with urllib.request.urlopen(req, timeout=35) as resp:
+                                return json.loads(resp.read().decode("utf-8"))
+
+                        def main():
+                            if not TOKEN:
+                                print("ERROR: BOT_TOKEN is empty! Set your token in ZX Linux -> Settings -> Telegram Bot Polling.")
+                                time.sleep(2)
+                                return
+                            print("Starting Telegram polling on ZX Linux (" + platform.machine() + ")...")
+                            me = tg_api("getMe")
+                            print("Connected as @" + me.get("result", {}).get("username", "bot"))
+                            offset = 0
+                            while True:
+                                try:
+                                    updates = tg_api("getUpdates", {"offset": offset, "timeout": 25})
+                                    for u in updates.get("result", []):
+                                        offset = u["update_id"] + 1
+                                        msg = u.get("message") or {}
+                                        chat_id = (msg.get("chat") or {}).get("id")
+                                        text = (msg.get("text") or "").strip()
+                                        if not chat_id or not text:
+                                            continue
+                                        if text == "/start":
+                                            reply = "ZX Linux Bot is LIVE on Ubuntu ARM64!"
+                                        elif text == "/status":
+                                            reply = f"Host: {platform.system()} {platform.machine()} | Python {platform.python_version()}"
+                                        elif text == "/ping":
+                                            reply = "Pong!"
+                                        else:
+                                            reply = f"Echo from ZX Linux: {text}"
+                                        tg_api("sendMessage", {"chat_id": chat_id, "text": reply})
+                                        print(f"[{chat_id}] {text} -> replied")
+                                except Exception as exc:
+                                    print("Polling error:", exc)
+                                    time.sleep(3)
+
+                        if __name__ == "__main__":
+                            main()
+                        """.trimIndent() + "\n"
+                    )
+                }
                 ProjectTemplate.CPP -> {
                     File(dir, "main.cpp").writeText(
                         """

@@ -77,7 +77,8 @@ fun FilesScreen(
     refreshSignal: Int = 0,
     onBack: () -> Unit,
     onRequestUpload: (currentLinuxPath: String) -> Unit,
-    onOpenInTerminal: (linuxPath: String) -> Unit
+    onOpenInTerminal: (linuxPath: String) -> Unit,
+    onOpenFileInEditor: (linuxFilePath: String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -252,8 +253,7 @@ fun FilesScreen(
                             if (node.isDirectory) {
                                 currentPath = node.relativeToRootfs
                             } else {
-                                editingContent = fileRepo.readTextFile(node.relativeToRootfs).getOrElse { "" }
-                                editingFile = node
+                                onOpenFileInEditor(node.relativeToRootfs)
                             }
                         },
                         onRename = {

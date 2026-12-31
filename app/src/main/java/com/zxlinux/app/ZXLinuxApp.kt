@@ -2,11 +2,15 @@ package com.zxlinux.app
 
 import android.app.Application
 import com.zxlinux.app.core.AppPreferences
+import com.zxlinux.app.core.BotAndTunnelManager
+import com.zxlinux.app.core.ErrorLogManager
 import com.zxlinux.app.core.FileRepository
+import com.zxlinux.app.core.GitHubConnector
 import com.zxlinux.app.core.ProjectRepository
 import com.zxlinux.app.core.StorageAnalyzer
 import com.zxlinux.app.core.UbuntuBootstrap
 import com.zxlinux.app.core.UbuntuEngine
+import com.zxlinux.app.core.ZxPackManager
 
 class ZXLinuxApp : Application() {
     lateinit var prefs: AppPreferences
@@ -21,15 +25,25 @@ class ZXLinuxApp : Application() {
         private set
     lateinit var storageAnalyzer: StorageAnalyzer
         private set
+    lateinit var zxPackManager: ZxPackManager
+        private set
+    lateinit var githubConnector: GitHubConnector
+        private set
+    lateinit var botTunnelManager: BotAndTunnelManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLogManager.init(this)
         prefs = AppPreferences(this)
         bootstrap = UbuntuBootstrap(this)
         engine = UbuntuEngine(this, bootstrap, prefs)
         fileRepo = FileRepository(this, bootstrap)
         projectRepo = ProjectRepository(bootstrap)
         storageAnalyzer = StorageAnalyzer(bootstrap)
+        zxPackManager = ZxPackManager(engine, prefs)
+        githubConnector = GitHubConnector(engine, prefs)
+        botTunnelManager = BotAndTunnelManager(this, engine, prefs)
         bootstrap.checkState()
     }
 }

@@ -13,37 +13,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 
+/**
+ * Pure OLED Dark + Fiery Ubuntu Orange & Crimson Red Theme (v3.0.0)
+ * Battery-friendly AMOLED blacks with high-contrast flame accents.
+ */
 object ZXColors {
-    val Background = Color(0xFF090914)
-    val BackgroundDeep = Color(0xFF05050B)
-    val Surface = Color(0xFF111226)
-    val SurfaceVariant = Color(0xFF181936)
-    val SurfaceElevated = Color(0xFF1F2044)
-    val CardBorder = Color(0xFF2B2C58)
-    val CardBorderGlow = Color(0xFF6D28D9)
+    val Background = Color(0xFF050507)
+    val BackgroundDeep = Color(0xFF020204)
+    val Surface = Color(0xFF101016)
+    val SurfaceVariant = Color(0xFF171720)
+    val SurfaceElevated = Color(0xFF20202C)
+    val CardBorder = Color(0xFF272736)
+    val CardBorderGlow = Color(0xFFEA580C)
 
-    val Primary = Color(0xFF7C3AED)
-    val PrimaryBright = Color(0xFF9333EA)
-    val PrimaryLight = Color(0xFFA855F7)
-    val AccentIndigo = Color(0xFF4F46E5)
+    // Primary flame orange + crimson red pair
+    val Primary = Color(0xFFF97316)
+    val PrimaryBright = Color(0xFFEF4444)
+    val PrimaryLight = Color(0xFFFB923C)
+    val AccentIndigo = Color(0xFFDC2626)
 
     val Green = Color(0xFF10B981)
-    val GreenBg = Color(0xFF0A2E24)
+    val GreenBg = Color(0xFF07211B)
     val GreenBorder = Color(0xFF059669)
 
     val Blue = Color(0xFF38BDF8)
-    val RoyalBlue = Color(0xFF3B82F6)
+    val RoyalBlue = Color(0xFF60A5FA)
     val Orange = Color(0xFFF97316)
     val UbuntuOrange = Color(0xFFE95420)
     val Amber = Color(0xFFF59E0B)
     val Yellow = Color(0xFFFACC15)
     val Red = Color(0xFFEF4444)
-    val RedBg = Color(0xFF2D0F18)
+    val RedBg = Color(0xFF260D12)
 
-    val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFF94A3B8)
-    val TextMuted = Color(0xFF64748B)
-    val Divider = Color(0xFF1E1F3F)
+    val TextPrimary = Color(0xFFFAFAFA)
+    val TextSecondary = Color(0xFFA1A1AA)
+    val TextMuted = Color(0xFF71717A)
+    val Divider = Color(0xFF1F1F29)
 }
 
 private val ZXDarkColorScheme = darkColorScheme(
@@ -51,7 +56,7 @@ private val ZXDarkColorScheme = darkColorScheme(
     onPrimary = Color.White,
     secondary = ZXColors.PrimaryLight,
     onSecondary = Color.White,
-    tertiary = ZXColors.Blue,
+    tertiary = ZXColors.Red,
     background = ZXColors.Background,
     onBackground = ZXColors.TextPrimary,
     surface = ZXColors.Surface,
@@ -115,10 +120,6 @@ val ZXTypography = Typography(
     )
 )
 
-/**
- * Clamps Android system fontScale to [0.88f..1.08f] so large accessibility fonts or OEM display
- * scaling (e.g. ColorOS/MIUI/OneUI) never clip bottom tabs or overflow compact dashboard cards.
- */
 @Composable
 fun ZXLinuxTheme(content: @Composable () -> Unit) {
     val systemDensity = LocalDensity.current

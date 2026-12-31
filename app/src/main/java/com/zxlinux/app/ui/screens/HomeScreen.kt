@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +71,7 @@ import com.zxlinux.app.core.SubScreen
 import com.zxlinux.app.core.ToolItem
 import com.zxlinux.app.core.UbuntuState
 import com.zxlinux.app.core.ZXLinuxService
+import com.zxlinux.app.core.ZxPackManager
 import com.zxlinux.app.ui.components.AnimatedGlowAura
 import com.zxlinux.app.ui.components.BrandToolIcon
 import com.zxlinux.app.ui.components.PulsingBeaconDot
@@ -75,35 +80,41 @@ import com.zxlinux.app.ui.components.ZXCard
 import com.zxlinux.app.ui.components.ZXStatusPill
 import com.zxlinux.app.ui.components.bounceClickable
 import com.zxlinux.app.ui.theme.ZXColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     status: ExtractionStatus,
     tools: List<ToolItem>,
+    zxPackManager: ZxPackManager,
     onOpenDrawer: () -> Unit,
     onOpenProInfo: () -> Unit,
     onExtractUbuntu: () -> Unit,
     onNavigateSub: (SubScreen) -> Unit,
+    onOpenCodeEditor: () -> Unit,
     onQuickToolClick: (ToolItem) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val serviceRunning by ZXLinuxService.isRunning.collectAsState()
     val uptimeLabel by ZXLinuxService.uptimeLabel.collectAsState()
     val activePorts by ZXLinuxService.activePorts.collectAsState()
+    val packStatus by zxPackManager.status.collectAsState()
 
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
 
-    val quickToolIds = listOf("vscode", "python3", "gcc", "node")
-    val quickTools = quickToolIds.mapNotNull { id -> tools.firstOrNull { it.id == id } }
+    // 2×2 Quick Tools grid (VS Code Editor, Python 3, Cloudflared, Git)
+    val gridIds = listOf("vscode", "python3", "cloudflared", "git")
+    val gridTools = gridIds.mapNotNull { id -> tools.firstOrNull { it.id == id } }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF120C2F), ZXColors.Background, ZXColors.Background)
+                    listOf(Color(0xFF1A0906), ZXColors.Background, ZXColors.Background)
                 )
             )
             .verticalScroll(scroll)
@@ -111,41 +122,29 @@ fun HomeScreen(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Compact Top Bar
+        // Top Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onOpenDrawer, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Menu, "Menu", tint = ZXColors.TextPrimary, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Menu, "File Manager Menu", tint = ZXColors.TextPrimary, modifier = Modifier.size(24.dp))
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "ZX Linux",
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ZXColors.TextPrimary,
-                    maxLines = 1
-                )
-                Text(
-                    text = "Cloud • Code • Create",
-                    fontSize = 10.sp,
-                    color = ZXColors.TextSecondary,
-                    letterSpacing = 0.6.sp,
-                    maxLines = 1
-                )
+                Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
+                Text("Code • Tunnel • Automate", fontSize = 10.sp, color = ZXColors.PrimaryLight, letterSpacing = 0.6.sp)
             }
 
             IconButton(onClick = onOpenProInfo, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.WorkspacePremium, "Edition", tint = ZXColors.PrimaryLight, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.WorkspacePremium, "Edition", tint = ZXColors.Primary, modifier = Modifier.size(24.dp))
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Hero Banner with animated aura + overlapping pulsing status pill
+        // Hero Banner
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn() + slideInVertically { -it / 4 }
@@ -157,17 +156,13 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp)
+                        .height(166.dp)
                         .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .border(
                             1.dp,
                             Brush.horizontalGradient(
-                                listOf(
-                                    ZXColors.RoyalBlue.copy(alpha = 0.45f),
-                                    ZXColors.PrimaryLight.copy(alpha = 0.65f),
-                                    ZXColors.Blue.copy(alpha = 0.45f)
-                                )
+                                listOf(ZXColors.Red.copy(alpha = 0.55f), ZXColors.Primary, ZXColors.Amber.copy(alpha = 0.55f))
                             ),
                             RoundedCornerShape(20.dp)
                         )
@@ -178,13 +173,11 @@ fun HomeScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    AnimatedGlowAura()
+                    AnimatedGlowAura(colors = listOf(ZXColors.Primary, ZXColors.Red, ZXColors.Amber))
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA090914)))
-                            )
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA050507))))
                     )
                 }
 
@@ -197,13 +190,13 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Ubuntu ARM64 Card
         val isReady = status.state == UbuntuState.READY
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (isReady) ZXColors.CardBorderGlow.copy(alpha = 0.65f) else ZXColors.Amber.copy(alpha = 0.55f),
+            borderColor = if (isReady) ZXColors.CardBorderGlow.copy(alpha = 0.6f) else ZXColors.Amber.copy(alpha = 0.55f),
             onClick = {
                 if (status.state == UbuntuState.NOT_EXTRACTED || status.state == UbuntuState.ERROR) {
                     onExtractUbuntu()
@@ -218,16 +211,14 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                UbuntuCircleBadge(size = 40.dp)
-
+                UbuntuCircleBadge(size = 38.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (status.arch.contains("ARM64")) "Ubuntu 24.04 ARM64" else "Ubuntu Workspace",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = ZXColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                     Text(
                         text = status.detailText.ifEmpty { "Detected • Ready (Offline)" },
@@ -237,48 +228,57 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
                 Icon(
                     imageVector = if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
                     contentDescription = "Status",
                     tint = if (isReady) ZXColors.Green else ZXColors.Amber,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(25.dp)
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 4 Quick Action Cards
+        // 2×2 Quick Actions Grid (Terminal, Desktop, File Manager, Toolchain)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            QuickActionTile(
+            QuickActionCard(
                 title = "Terminal",
+                subtitle = "PRoot Bash",
                 icon = Icons.Rounded.Terminal,
-                iconTint = ZXColors.Blue,
+                accent = ZXColors.Primary,
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigateSub(SubScreen.TERMINAL) }
             )
-            QuickActionTile(
+            QuickActionCard(
                 title = "Desktop",
+                subtitle = "Apps & GitHub",
                 icon = Icons.Rounded.Computer,
-                iconTint = ZXColors.RoyalBlue,
+                accent = ZXColors.Red,
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigateSub(SubScreen.DESKTOP) }
             )
-            QuickActionTile(
-                title = "Files",
+        }
+        Spacer(modifier = Modifier.height(9.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            QuickActionCard(
+                title = "File Manager",
+                subtitle = "/home/zx",
                 icon = Icons.Rounded.Folder,
-                iconTint = Color(0xFF60A5FA),
+                accent = ZXColors.Amber,
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigateSub(SubScreen.FILES) }
             )
-            QuickActionTile(
+            QuickActionCard(
                 title = "Toolchain",
+                subtitle = "Install PKGs",
                 icon = Icons.Rounded.Build,
-                iconTint = Color(0xFF818CF8),
+                accent = ZXColors.Blue,
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigateSub(SubScreen.TOOLCHAIN) }
             )
@@ -286,11 +286,70 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Background Server Service Card (Keep deployed servers active!)
+        // One-Tap zx1.tar Tool Pack Card (Python3 + Git + Cloudflared)
+        if (!packStatus.installed || packStatus.isInstalling) {
+            ZXCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = ZXColors.Primary.copy(alpha = 0.6f),
+                backgroundColor = Color(0xFF190C08),
+                onClick = {
+                    if (!packStatus.isInstalling) {
+                        scope.launch { zxPackManager.downloadAndInstall() }
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZXColors.Primary.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Download zx1.tar Pack", color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (packStatus.isInstalling) packStatus.message
+                            else "Python3 • Git • Cloudflared Tunnel",
+                            color = ZXColors.PrimaryLight,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!packStatus.isInstalling) {
+                        Text("GET", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ZXColors.Primary)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                if (packStatus.isInstalling) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { packStatus.progress.coerceIn(0f, 1f) },
+                        color = ZXColors.Primary,
+                        trackColor = ZXColors.SurfaceElevated,
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50))
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        // Background Server Service Card
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (serviceRunning) ZXColors.GreenBorder.copy(alpha = 0.65f) else ZXColors.CardBorder,
-            backgroundColor = if (serviceRunning) Color(0xFF0A1F1B) else ZXColors.Surface,
+            borderColor = if (serviceRunning) ZXColors.GreenBorder.copy(alpha = 0.6f) else ZXColors.CardBorder,
+            backgroundColor = if (serviceRunning) Color(0xFF071B16) else ZXColors.Surface,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
         ) {
             Row(
@@ -302,50 +361,32 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (serviceRunning) ZXColors.Green.copy(alpha = 0.18f)
-                            else ZXColors.Primary.copy(alpha = 0.16f)
-                        ),
+                        .background(if (serviceRunning) ZXColors.Green.copy(alpha = 0.18f) else ZXColors.Primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Dns,
-                        contentDescription = null,
+                        Icons.Rounded.Dns,
+                        null,
                         tint = if (serviceRunning) ZXColors.Green else ZXColors.PrimaryLight,
                         modifier = Modifier.size(19.dp)
                     )
                 }
-
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Background Service",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ZXColors.TextPrimary,
-                            maxLines = 1
-                        )
-                        if (serviceRunning) {
-                            PulsingBeaconDot(color = ZXColors.Green, size = 6.dp)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Server & Bot Service", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ZXColors.TextPrimary)
+                        if (serviceRunning) PulsingBeaconDot(color = ZXColors.Green, size = 6.dp)
                     }
                     Text(
                         text = if (serviceRunning) {
-                            if (activePorts.isEmpty()) "Active • Uptime $uptimeLabel"
-                            else "Ports: ${activePorts.joinToString { ":${it.port}" }} • $uptimeLabel"
-                        } else {
-                            "Keep servers & desktop alive"
-                        },
+                            if (activePorts.isEmpty()) "Active • $uptimeLabel"
+                            else "${activePorts.joinToString { ":${it.port}" }} • $uptimeLabel"
+                        } else "Keep Telegram bots & servers live",
                         fontSize = 10.sp,
                         color = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
                 Switch(
                     checked = serviceRunning,
                     onCheckedChange = { ZXLinuxService.toggle(context) },
@@ -358,7 +399,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Quick Tools Header
         Row(
@@ -366,12 +407,7 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Quick Tools",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = ZXColors.TextPrimary
-            )
+            Text("Tools", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -379,141 +415,150 @@ fun HomeScreen(
                     .clickable { onNavigateSub(SubScreen.TOOLCHAIN) }
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text("View All", fontSize = 12.sp, color = ZXColors.RoyalBlue, fontWeight = FontWeight.Medium)
-                Icon(Icons.Rounded.ChevronRight, "View all", tint = ZXColors.RoyalBlue, modifier = Modifier.size(16.dp))
+                Text("View All", fontSize = 12.sp, color = ZXColors.PrimaryLight, fontWeight = FontWeight.Medium)
+                Icon(Icons.Rounded.ChevronRight, "View all", tint = ZXColors.PrimaryLight, modifier = Modifier.size(16.dp))
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Quick Tools 4 Cards with crisp custom vector icons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            quickTools.forEach { tool ->
-                QuickToolCard(
-                    tool = tool,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onQuickToolClick(tool) }
-                )
+        // 2×2 GRID LAYOUT for Tools with crisp rich icon cards (as requested!)
+        gridTools.chunked(2).forEach { rowPair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                rowPair.forEach { tool ->
+                    GridToolCard(
+                        tool = tool,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (tool.id == "vscode") {
+                                onOpenCodeEditor()
+                            } else {
+                                onQuickToolClick(tool)
+                            }
+                        }
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(9.dp))
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
     }
 }
 
 @Composable
-private fun QuickActionTile(
+private fun QuickActionCard(
     title: String,
+    subtitle: String,
     icon: ImageVector,
-    iconTint: Color,
+    accent: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = modifier
-            .height(74.dp)
-            .bounceClickable(scaleDown = 0.92f, onClick = onClick)
+            .height(68.dp)
+            .bounceClickable(scaleDown = 0.94f, onClick = onClick)
             .clip(RoundedCornerShape(15.dp)),
         shape = RoundedCornerShape(15.dp),
         color = ZXColors.Surface,
         border = BorderStroke(1.dp, ZXColors.CardBorder)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = 0.14f)),
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(icon, title, tint = accent, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.height(5.dp))
-            Text(
-                text = title,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                color = ZXColors.TextPrimary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = ZXColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(subtitle, color = ZXColors.TextMuted, fontSize = 10.sp, maxLines = 1)
+            }
         }
     }
 }
 
 @Composable
-private fun QuickToolCard(
+private fun GridToolCard(
     tool: ToolItem,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val label = when (tool.id) {
-        "vscode" -> "VS Code"
-        "python3" -> "Python"
-        "gcc" -> "GCC"
-        "node" -> "Node.js"
+    val title = when (tool.id) {
+        "vscode" -> "VS Code Editor"
+        "python3" -> "Python 3"
+        "cloudflared" -> "Cloudflared"
+        "git" -> "Git VCS"
         else -> tool.name
     }
+    val sub = when {
+        tool.id == "vscode" -> "Built-in IDE"
+        tool.installed -> tool.installedVersion.ifEmpty { "Ready" }
+        else -> tool.subtitle
+    }
+    val isReady = tool.id == "vscode" || tool.installed
+
     Surface(
         modifier = modifier
-            .height(76.dp)
-            .bounceClickable(scaleDown = 0.92f, onClick = onClick)
-            .clip(RoundedCornerShape(15.dp)),
-        shape = RoundedCornerShape(15.dp),
+            .height(104.dp)
+            .bounceClickable(scaleDown = 0.94f, onClick = onClick)
+            .clip(RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
         color = ZXColors.Surface,
         border = BorderStroke(
             1.dp,
-            if (tool.installed) ZXColors.GreenBorder.copy(alpha = 0.7f) else ZXColors.CardBorder
+            if (isReady) Color(tool.colorHex).copy(alpha = 0.55f) else ZXColors.CardBorder
         )
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (tool.installed) {
+        Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            if (isReady) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(7.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(ZXColors.Green)
                 )
             }
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 BrandToolIcon(
                     toolId = tool.id,
                     accentColor = Color(tool.colorHex),
-                    size = 34.dp
+                    size = 42.dp
                 )
-                Spacer(modifier = Modifier.height(5.dp))
-                Text(
-                    text = label,
-                    fontSize = 10.sp,
-                    color = ZXColors.TextPrimary,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column {
+                    Text(
+                        text = title,
+                        color = ZXColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = sub,
+                        color = if (isReady) ZXColors.Green else ZXColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

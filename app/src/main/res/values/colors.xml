@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zx_bg">#090914</color>
-    <color name="zx_surface">#12122A</color>
-    <color name="zx_accent">#7C3AED</color>
-    <color name="zx_accent_light">#A855F7</color>
+    <color name="zx_bg">#050507</color>
+    <color name="zx_surface">#101016</color>
+    <color name="zx_accent">#F97316</color>
+    <color name="zx_accent_light">#FB923C</color>
     <color name="zx_green">#10B981</color>
 </resources>

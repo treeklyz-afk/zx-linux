@@ -344,6 +344,7 @@ class UbuntuBootstrap(private val context: Context) {
             )
             true
         } catch (e: Exception) {
+            ErrorLogManager.logThrowable("UbuntuBootstrap", e)
             _status.value = ExtractionStatus(
                 state = UbuntuState.ERROR,
                 progress = 0f,

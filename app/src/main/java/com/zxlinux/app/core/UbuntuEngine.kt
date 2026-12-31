@@ -318,6 +318,15 @@ class UbuntuEngine(
         }
     }
 
+    fun startRawProotProcess(command: String, workingDir: String = "/home/zx"): Process {
+        return buildProotCommand(
+            shellPath = "/bin/bash",
+            command = command,
+            workingDir = workingDir,
+            asRoot = true
+        ).start()
+    }
+
     suspend fun runCommandOnce(command: String, workingDir: String = "/home/zx", timeoutSec: Long = 120): String =
         withContext(Dispatchers.IO) {
             if (!canExecuteProot()) {
@@ -537,6 +546,18 @@ class UbuntuEngine(
                 removeCmd = "apt-get remove -y openjdk-21-jdk",
                 colorHex = 0xFFF97316,
                 shortBadge = "JVM"
+            ),
+            ToolItem(
+                id = "cloudflared",
+                name = "Cloudflared",
+                subtitle = "Localhost Public Tunnel",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "cloudflared",
+                versionCmd = "cloudflared --version",
+                installCmd = "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared",
+                removeCmd = "rm -f /usr/local/bin/cloudflared",
+                colorHex = 0xFFF97316,
+                shortBadge = "CF"
             ),
             ToolItem(
                 id = "git",

@@ -12,7 +12,8 @@ enum class SubScreen {
     TERMINAL,
     DESKTOP,
     FILES,
-    TOOLCHAIN
+    TOOLCHAIN,
+    CODE_EDITOR
 }
 
 enum class UbuntuState {
@@ -67,10 +68,11 @@ enum class ProjectTemplate(
 ) {
     CPP("cpp", "C++ Project", "C++ Console App", "MyCppProject", "g++ -O2 main.cpp -o app && ./app", 0xFF3B82F6),
     PYTHON("python", "Python", "Python Script", "PyScript", "python3 main.py", 0xFFFACC15),
-    GAME("game", "Game Project", "HTML5 / Canvas Game", "ZXGame", "python3 -m http.server 8081 || sh run.sh", 0xFF38BDF8),
-    WEB("web", "WebApp", "HTML / CSS / JS App", "WebApp", "python3 -m http.server 8080 || ls -la", 0xFF0EA5E9),
+    TELEGRAM_BOT("tg_bot", "Telegram Bot", "Python Polling Bot", "TelegramBot", "python3 bot.py", 0xFF229ED9),
+    GAME("game", "Game Project", "HTML5 / Canvas Game", "ZXGame", "python3 -m http.server 8081 || sh run.sh", 0xFFF97316),
+    WEB("web", "WebApp", "HTML / CSS / JS App", "WebApp", "python3 -m http.server 8080 || ls -la", 0xFFEF4444),
     NODE("node", "Node.js", "JavaScript Server", "NodeApp", "node index.js", 0xFF22C55E),
-    BASH("bash", "Shell Script", "Bash Automation", "BashTool", "bash run.sh", 0xFFA855F7)
+    BASH("bash", "Shell Script", "Bash Automation", "BashTool", "bash run.sh", 0xFFFB923C)
 }
 
 data class ProjectItem(
@@ -104,7 +106,7 @@ data class StorageCategoryStat(
 
 data class StorageStats(
     val totalUsedBytes: Long = 0L,
-    val quotaBytes: Long = 20L * 1024L * 1024L * 1024L, // 20 GB display quota
+    val quotaBytes: Long = 20L * 1024L * 1024L * 1024L,
     val deviceFreeBytes: Long = 0L,
     val deviceTotalBytes: Long = 0L,
     val categories: List<StorageCategoryStat> = emptyList(),
@@ -136,7 +138,51 @@ data class UbuntuSystemInfo(
     val prootPath: String = "",
     val prootReady: Boolean = false,
     val x11Installed: Boolean = false,
+    val zxPackInstalled: Boolean = false,
     val offlineReady: Boolean = true,
     val deviceModel: String = "",
     val androidVersion: String = ""
+)
+
+data class GitHubUser(
+    val login: String,
+    val name: String,
+    val email: String,
+    val publicRepos: Int,
+    val privateRepos: Int,
+    val followers: Int,
+    val avatarUrl: String
+)
+
+data class GitHubRepo(
+    val name: String,
+    val fullName: String,
+    val cloneUrl: String,
+    val isPrivate: Boolean,
+    val language: String,
+    val description: String,
+    val updatedAt: String
+)
+
+data class ZxPackStatus(
+    val isInstalling: Boolean = false,
+    val progress: Float = 0f,
+    val message: String = "",
+    val error: String? = null,
+    val installed: Boolean = false
+)
+
+data class TunnelStatus(
+    val isRunning: Boolean = false,
+    val port: Int = 8080,
+    val publicUrl: String = "",
+    val statusText: String = "Stopped"
+)
+
+data class BotPollingStatus(
+    val isRunning: Boolean = false,
+    val scriptPath: String = "/home/zx/Projects/TelegramBot/bot.py",
+    val statusText: String = "Idle",
+    val logs: List<String> = emptyList(),
+    val restartCount: Int = 0
 )

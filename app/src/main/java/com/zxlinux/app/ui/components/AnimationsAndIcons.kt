@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Javascript
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SettingsApplications
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
@@ -207,6 +208,7 @@ fun BrandToolIcon(
         "rust" -> Icons.Rounded.SettingsApplications
         "nano" -> Icons.Rounded.EditNote
         "xfce" -> Icons.Rounded.Computer
+        "cloudflared" -> Icons.Rounded.Public
         else -> Icons.Rounded.Code
     }
 

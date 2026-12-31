@@ -1,4 +1,4 @@
-name: Build ZX Linux APK
+name: Build ZX Linux APK & zx1.tar
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
           - standard
           - minimal
       publish_release:
-        description: "Publish GitHub Release with APK attached"
+        description: "Publish GitHub Release with APK & zx1.tar attached"
         required: false
         default: true
         type: boolean
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Bundled Ubuntu ARM64 APK
+    name: Build v3.0.0 APK + zx1.tar Tool Pack
     runs-on: ubuntu-latest
 
     steps:
@@ -54,18 +54,22 @@ jobs:
         env:
           BUNDLE_MODE: ${{ inputs.bundle_mode || 'standard' }}
         run: |
-          chmod +x scripts/prepare-assets.sh
+          chmod +x scripts/prepare-assets.sh scripts/build-zx1-pack.sh
           bash scripts/prepare-assets.sh "$BUNDLE_MODE"
 
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Inspect & verify built APK contents
+      - name: Build zx1.tar Release Tool Pack (Python3 + Git + Cloudflared)
+        run: |
+          mkdir -p dist
+          bash scripts/build-zx1-pack.sh dist/zx1.tar
+
+      - name: Inspect & verify built APK & zx1.tar
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          ls -lh "$APK"
-          mkdir -p dist
-          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk"
+          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v3.0.0.apk"
+          ls -lh dist/
           echo "=== Bundled PRoot libs inside APK ==="
           unzip -l "$APK" | grep "lib/arm64-v8a/"
           echo "=== Bundled Ubuntu rootfs inside APK ==="
@@ -73,10 +77,10 @@ jobs:
           echo "=== Verifying gzip magic bytes (1f8b) & bash inside APK rootfs ==="
           python3 - <<'PY'
           import zipfile, gzip, io, tarfile
-          with zipfile.ZipFile("dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-Ubuntu-ARM64-v3.0.0.apk") as z:
               data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
               magic = data[:2].hex()
-              print("Size:", len(data), "bytes | Magic:", magic)
+              print("Rootfs Size:", len(data), "bytes | Magic:", magic)
               assert magic == "1f8b", f"Expected gzip magic 1f8b, got {magic}"
               with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
                   with tarfile.open(fileobj=gz, mode="r|*") as tar:
@@ -87,31 +91,47 @@ jobs:
                               break
               for req in ["etc/os-release", "usr/bin/bash", "usr/bin/env"]:
                   assert req in names, f"Missing {req} inside bundled Ubuntu rootfs!"
-              print("Verified gzip stream and core binaries OK!")
+          with tarfile.open("dist/zx1.tar", "r:") as zx:
+              members = zx.getnames()
+              assert "./usr/local/bin/cloudflared" in members or "usr/local/bin/cloudflared" in members, "Missing cloudflared in zx1.tar"
+              assert "./install-zx1.sh" in members or "install-zx1.sh" in members, "Missing install-zx1.sh in zx1.tar"
+              deb_count = sum(1 for m in members if m.endswith(".deb"))
+              print(f"zx1.tar verified OK! ({deb_count} ARM64 .deb packages + cloudflared)")
           PY
 
-      - name: Upload APK Artifact
+      - name: Upload APK & zx1.tar Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-Ubuntu-ARM64-v2.0.0-APK
-          path: dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk
+          name: ZX-Linux-v3.0.0-Bundle
+          path: |
+            dist/ZX-Linux-Ubuntu-ARM64-v3.0.0.apk
+            dist/zx1.tar
           retention-days: 30
 
       - name: Publish GitHub Release (latest)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v2.0.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v3.0.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v3.0.0 (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v2.0.0 — Bundled Ubuntu 24.04 LTS ARM64
+            ## ZX Linux v3.0.0 — Pure Dark Orange-Red Edition
 
-            ### What's Fixed & Upgraded
-            - **Font-Scale & Any-Screen-Size UI**: Clamped `fontScale` and strict equal-width 4-tab bottom navigation so `Home`, `Projects`, `Storage`, and `Settings` never clip on any phone.
-            - **Native Instant Ubuntu Desktop + X11 noVNC Hybrid**: Zero blank WebView! Built-in alpine desktop loads instantly with draggable real windows (Thunar Files, live PRoot Terminal, Server Monitor, Localhost Browser, Trash) and floating dock.
-            - **Real Background Server Foreground Service**: Keeps Python/Node/Flask/code-server/VNC alive in the background with wake/wifi lock, live uptime notification, and localhost port scanner.
-            - **Hardened Ubuntu PRoot Engine**: Verified gzip magic bytes (`1f8b`) + core binaries (`usr/bin/bash`, `usr/bin/env`, `etc/os-release`) directly inside the APK.
-            - **Animations & Custom Vector Icons**: Pulsing status beacons, orbit loader, spring bounce clickables, animated glow aura, and colorful vector tool icons.
-          files: dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk
+            ### Assets
+            - **`ZX-Linux-Ubuntu-ARM64-v3.0.0.apk`** — Compact APK (~47 MB) with embedded Ubuntu 24.04 LTS ARM64 + Termux PRoot.
+            - **`zx1.tar`** — Optional 1-tap Tool Pack containing **Python 3**, **Git**, and **Cloudflared ARM64** local tunnel (downloaded directly inside the app and auto-cleaned after install!).
+
+            ### Highlights
+            - **Onboarding → Embedded Ubuntu Extraction** on first launch
+            - **Pure OLED Dark + Flame Orange-Red Theme** with responsive font-scale clamping
+            - **Home 2×2 Grid Tools** (`VS Code Editor`, `Python 3`, `Cloudflared`, `Git VCS`) with crisp custom icons
+            - **VS Code-Style Code Editor** with syntax highlighting, line numbers, Find bar, symbol bar, Save & Run
+            - **Menu Drawer = File Manager only**
+            - **GitHub Connector on Desktop** (PAT auth, live repos, 1-tap `git clone` into `/home/zx/Projects`)
+            - **Telegram Bot Polling System** + **Cloudflared Local Tunnel** + **Foreground Background Service**
+            - **Copyable Error Log System** with persistent crash logs
+          files: |
+            dist/ZX-Linux-Ubuntu-ARM64-v3.0.0.apk
+            dist/zx1.tar
           generate_release_notes: false

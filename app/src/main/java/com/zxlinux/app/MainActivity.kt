@@ -27,16 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -60,21 +51,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.zxlinux.app.core.ErrorLogManager
 import com.zxlinux.app.core.NavTab
 import com.zxlinux.app.core.SubScreen
 import com.zxlinux.app.core.UbuntuState
 import com.zxlinux.app.core.ZXLinuxService
 import com.zxlinux.app.ui.components.ExtractionOverlay
 import com.zxlinux.app.ui.components.ZXBottomBar
+import com.zxlinux.app.ui.screens.CodeEditorScreen
 import com.zxlinux.app.ui.screens.DesktopScreen
 import com.zxlinux.app.ui.screens.FilesScreen
 import com.zxlinux.app.ui.screens.HomeScreen
+import com.zxlinux.app.ui.screens.OnboardingScreen
 import com.zxlinux.app.ui.screens.ProjectsScreen
 import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
@@ -91,7 +84,7 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* optional notification permission for foreground server status */ }
+    ) { }
 
     private val uploadFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -103,6 +96,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, "Imported $name", Toast.LENGTH_SHORT).show()
                     }
                     .onFailure {
+                        ErrorLogManager.logThrowable("FileImport", it)
                         Toast.makeText(this@MainActivity, "Import failed: ${it.message}", Toast.LENGTH_SHORT).show()
                     }
             }
@@ -121,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, "Backed up $count files", Toast.LENGTH_LONG).show()
                     }
                     .onFailure {
+                        ErrorLogManager.logThrowable("BackupExport", it)
                         Toast.makeText(this@MainActivity, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show()
                     }
             }
@@ -138,6 +133,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, "Restored $count files", Toast.LENGTH_LONG).show()
                     }
                     .onFailure {
+                        ErrorLogManager.logThrowable("BackupRestore", it)
                         Toast.makeText(this@MainActivity, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
                     }
             }
@@ -196,16 +192,16 @@ private fun ZXLinuxRoot(
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val onboardingDone by app.prefs.onboardingCompleted.collectAsState()
     val extractionStatus by app.bootstrap.status.collectAsState()
     val tools by app.engine.tools.collectAsState()
-    val serviceRunning by ZXLinuxService.isRunning.collectAsState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var activeSubScreen by remember { mutableStateOf(SubScreen.NONE) }
     var filesInitialPath by remember { mutableStateOf("/home/zx") }
+    var editorFilePath by remember { mutableStateOf("/home/zx/Projects/PyScript/main.py") }
     var skipExtractionOverlay by remember { mutableStateOf(false) }
     var showProInfoDialog by remember { mutableStateOf(false) }
 
@@ -214,9 +210,20 @@ private fun ZXLinuxRoot(
         scope.launch { app.bootstrap.extractIfNeeded(force = force) }
     }
 
-    // Auto-extract bundled offline Ubuntu rootfs on first launch
-    LaunchedEffect(Unit) {
-        if (extractionStatus.state == UbuntuState.NOT_EXTRACTED) {
+    // 1. Onboarding FIRST on fresh install
+    if (!onboardingDone) {
+        OnboardingScreen(
+            onFinish = {
+                app.prefs.setOnboardingCompleted(true)
+                triggerExtraction(force = false)
+            }
+        )
+        return
+    }
+
+    // 2. Auto-extract Ubuntu rootfs right after onboarding
+    LaunchedEffect(onboardingDone) {
+        if (onboardingDone && extractionStatus.state == UbuntuState.NOT_EXTRACTED) {
             app.bootstrap.extractIfNeeded(force = false)
         }
         if (app.engine.canExecuteProot()) {
@@ -240,91 +247,50 @@ private fun ZXLinuxRoot(
     }
 
     BackHandler(enabled = activeSubScreen != SubScreen.NONE || currentTab != NavTab.HOME) {
-        if (activeSubScreen != SubScreen.NONE) {
+        if (activeSubScreen == SubScreen.CODE_EDITOR) {
+            activeSubScreen = SubScreen.FILES
+        } else if (activeSubScreen != SubScreen.NONE) {
             activeSubScreen = SubScreen.NONE
         } else {
             currentTab = NavTab.HOME
         }
     }
 
+    // Menu Drawer now ONLY contains File Manager (as explicitly requested!)
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = ZXColors.Surface,
-                modifier = Modifier.width(262.dp)
+                modifier = Modifier.width(250.dp)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text("ZX Linux v2.0.0", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("Ubuntu 24.04 LTS • ARM64", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
+                    Text("v3.0.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
-                Spacer(modifier = Modifier.height(6.dp))
-
-                val drawerItems = listOf(
-                    Triple("Home", Icons.Rounded.Home) { activeSubScreen = SubScreen.NONE; currentTab = NavTab.HOME },
-                    Triple("Terminal", Icons.Rounded.Terminal) { activeSubScreen = SubScreen.TERMINAL },
-                    Triple("Desktop", Icons.Rounded.Computer) { activeSubScreen = SubScreen.DESKTOP },
-                    Triple("Files", Icons.Rounded.Folder) { filesInitialPath = "/home/zx"; activeSubScreen = SubScreen.FILES },
-                    Triple("Toolchain", Icons.Rounded.Build) { activeSubScreen = SubScreen.TOOLCHAIN },
-                    Triple("Projects", Icons.Rounded.ViewInAr) { activeSubScreen = SubScreen.NONE; currentTab = NavTab.PROJECTS },
-                    Triple("Storage", Icons.Rounded.PieChart) { activeSubScreen = SubScreen.NONE; currentTab = NavTab.STORAGE },
-                    Triple("Settings", Icons.Rounded.Settings) { activeSubScreen = SubScreen.NONE; currentTab = NavTab.SETTINGS }
-                )
-
-                drawerItems.forEach { (label, icon, action) ->
-                    NavigationDrawerItem(
-                        label = { Text(label, color = ZXColors.TextPrimary, fontSize = 13.sp) },
-                        icon = { Icon(icon, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(19.dp)) },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            action()
-                        },
-                        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                HorizontalDivider(color = ZXColors.Divider)
+                Spacer(modifier = Modifier.height(10.dp))
 
                 NavigationDrawerItem(
                     label = {
-                        Text(
-                            if (serviceRunning) "Stop Server Service" else "Start Server Service",
-                            color = if (serviceRunning) ZXColors.Green else ZXColors.Blue,
-                            fontSize = 13.sp
-                        )
+                        Column {
+                            Text("File Manager", color = ZXColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("/home/zx • Code Editor & Uploads", color = ZXColors.TextSecondary, fontSize = 10.sp)
+                        }
                     },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.Dns,
-                            null,
-                            tint = if (serviceRunning) ZXColors.Green else ZXColors.Blue,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    },
-                    selected = false,
+                    icon = { Icon(Icons.Rounded.Folder, null, tint = ZXColors.Primary, modifier = Modifier.size(22.dp)) },
+                    selected = activeSubScreen == SubScreen.FILES,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        ZXLinuxService.toggle(context)
+                        filesInitialPath = "/home/zx"
+                        activeSubScreen = SubScreen.FILES
                     },
-                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Re-extract Ubuntu", color = ZXColors.Amber, fontSize = 13.sp) },
-                    icon = { Icon(Icons.Rounded.Refresh, null, tint = ZXColors.Amber, modifier = Modifier.size(19.dp)) },
-                    selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        triggerExtraction(force = true)
-                    },
-                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = ZXColors.Primary.copy(alpha = 0.16f),
+                        unselectedContainerColor = Color.Transparent
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp)
                 )
             }
         }
@@ -363,11 +329,16 @@ private fun ZXLinuxRoot(
                         )
                         SubScreen.DESKTOP -> DesktopScreen(
                             engine = app.engine,
+                            githubConnector = app.githubConnector,
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onNavigateSub = { activeSubScreen = it },
                             onNavigateTab = {
                                 activeSubScreen = SubScreen.NONE
                                 currentTab = it
+                            },
+                            onOpenFileInEditor = { path ->
+                                editorFilePath = path
+                                activeSubScreen = SubScreen.CODE_EDITOR
                             }
                         )
                         SubScreen.FILES -> FilesScreen(
@@ -380,6 +351,20 @@ private fun ZXLinuxRoot(
                             onOpenInTerminal = { path ->
                                 activeSubScreen = SubScreen.TERMINAL
                                 app.engine.sendCommand("cd \"$path\" && ls -la")
+                            },
+                            onOpenFileInEditor = { path ->
+                                editorFilePath = path
+                                activeSubScreen = SubScreen.CODE_EDITOR
+                            }
+                        )
+                        SubScreen.CODE_EDITOR -> CodeEditorScreen(
+                            linuxFilePath = editorFilePath,
+                            fileRepo = app.fileRepo,
+                            prefs = app.prefs,
+                            onBack = { activeSubScreen = SubScreen.FILES },
+                            onRunCommand = { cmd ->
+                                activeSubScreen = SubScreen.TERMINAL
+                                app.engine.sendCommand(cmd)
                             }
                         )
                         SubScreen.TOOLCHAIN -> ToolchainScreen(
@@ -395,12 +380,17 @@ private fun ZXLinuxRoot(
                                 NavTab.HOME -> HomeScreen(
                                     status = extractionStatus,
                                     tools = tools,
+                                    zxPackManager = app.zxPackManager,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onOpenProInfo = { showProInfoDialog = true },
                                     onExtractUbuntu = { triggerExtraction(force = true) },
                                     onNavigateSub = { target ->
                                         if (target == SubScreen.FILES) filesInitialPath = "/home/zx"
                                         activeSubScreen = target
+                                    },
+                                    onOpenCodeEditor = {
+                                        editorFilePath = "/home/zx/Projects/PyScript/main.py"
+                                        activeSubScreen = SubScreen.CODE_EDITOR
                                     },
                                     onQuickToolClick = { tool ->
                                         if (tool.installed) {
@@ -414,8 +404,8 @@ private fun ZXLinuxRoot(
                                 NavTab.PROJECTS -> ProjectsScreen(
                                     projectRepo = app.projectRepo,
                                     onRunProject = { proj ->
-                                        if (proj.runCmd.contains("http.server") || proj.runCmd.contains("node ")) {
-                                            ZXLinuxService.start(context)
+                                        if (proj.runCmd.contains("http.server") || proj.runCmd.contains("node ") || proj.runCmd.contains("bot.py")) {
+                                            ZXLinuxService.start(app)
                                         }
                                         activeSubScreen = SubScreen.TERMINAL
                                         app.engine.sendCommand("cd \"/home/zx/Projects/${proj.name}\" && ${proj.runCmd}")
@@ -432,9 +422,14 @@ private fun ZXLinuxRoot(
                                 )
                                 NavTab.SETTINGS -> SettingsScreen(
                                     engine = app.engine,
+                                    zxPackManager = app.zxPackManager,
+                                    githubConnector = app.githubConnector,
+                                    botTunnelManager = app.botTunnelManager,
                                     onExportBackup = onExportBackup,
                                     onRestoreBackup = onRestoreBackup,
-                                    onReextractUbuntu = { triggerExtraction(force = true) }
+                                    onReextractUbuntu = { triggerExtraction(force = true) },
+                                    onReplayOnboarding = { app.prefs.setOnboardingCompleted(false) },
+                                    onOpenDesktop = { activeSubScreen = SubScreen.DESKTOP }
                                 )
                             }
                         }
@@ -448,16 +443,17 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v2.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v3.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "All core features unlocked offline:\n\n" +
-                        "• Bundled Ubuntu 24.04 LTS ARM64 rootfs (.bin)\n" +
-                        "• Android-safe Termux PRoot (no root needed)\n" +
-                        "• Background Foreground Server Service + port scanner\n" +
-                        "• Native Compose Ubuntu Desktop + X11 noVNC hybrid\n" +
-                        "• ANSI Terminal with Termux extra keys\n" +
-                        "• File Manager, Toolchain, Projects, Storage & ZIP Backup",
+                    "Pure Dark • Orange-Red Edition:\n\n" +
+                        "• Onboarding → Embedded Ubuntu 24.04 ARM64\n" +
+                        "• 2×2 Grid Tools with crisp vector icons\n" +
+                        "• VS Code-style Code Editor with Run button\n" +
+                        "• zx1.tar Release Pack (Python3, Git, Cloudflared)\n" +
+                        "• GitHub Account Connector on Desktop\n" +
+                        "• Telegram Bot Polling + Background Service\n" +
+                        "• Copyable Error Log System",
                     color = ZXColors.TextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
