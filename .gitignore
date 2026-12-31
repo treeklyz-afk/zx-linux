@@ -1,0 +1,17 @@
+# Gradle & IDE
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+
+# Downloaded runtime bundles (populated by scripts/prepare-assets.sh in GitHub Actions)
+app/src/main/jniLibs/arm64-v8a/*.so
+app/src/main/assets/ubuntu/*.tar.gz
+app/src/main/assets/ubuntu/*.tar.xz
+app/src/main/assets/ubuntu/*.deb
+tmp/
+.DS_Store
