@@ -188,19 +188,39 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
             title = "zx1.tar Tool Pack",
-            subtitle = if (packStatus.isInstalling) packStatus.message else "Python3 • Git • Cloudflared Tunnel",
+            subtitle = when {
+                packStatus.isInstalling -> packStatus.message
+                packStatus.installed -> "Installed once • Python3, Git, Curl, SSH, Nano, jq, CF"
+                else -> "Python3 • Git • Curl • SSH • Nano • jq • Cloudflared"
+            },
             icon = Icons.Rounded.CloudDownload,
             iconTint = ZXColors.Primary,
-            trailingBadge = if (packStatus.installed) "Installed" else "Install"
+            trailingBadge = when {
+                packStatus.isInstalling -> "${(packStatus.progress * 100).toInt()}%"
+                packStatus.installed -> "Installed"
+                else -> "Install"
+            }
         ) {
-            if (!packStatus.isInstalling) scope.launch { zxPackManager.downloadAndInstall() }
+            if (packStatus.isInstalling) {
+                zxPackManager.cancelDownload()
+            } else if (!packStatus.installed) {
+                zxPackManager.startDownloadAndInstall()
+            } else {
+                Toast.makeText(context, "zx1.tar already installed offline!", Toast.LENGTH_SHORT).show()
+            }
         }
         if (packStatus.isInstalling) {
             LinearProgressIndicator(
-                progress = { packStatus.progress.coerceIn(0f, 1f) },
+                progress = { packStatus.progress.coerceIn(0.02f, 1f) },
                 color = ZXColors.Primary,
                 trackColor = ZXColors.SurfaceElevated,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(5.dp).clip(RoundedCornerShape(50))
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(6.dp).clip(RoundedCornerShape(50))
+            )
+            Text(
+                text = "Tap row to cancel • Runs in background across tabs",
+                color = ZXColors.TextMuted,
+                fontSize = 9.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
             )
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -211,6 +231,24 @@ fun SettingsScreen(
             iconTint = ZXColors.Green,
             trailingBadge = if (serviceRunning) "Active" else "Off"
         ) { ZXLinuxService.toggle(context) }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
+            title = "Battery Exemption",
+            subtitle = "Allow 24/7 bots & servers without sleep kill",
+            icon = Icons.Rounded.Info,
+            iconTint = ZXColors.Amber,
+            trailingBadge = "Allow"
+        ) {
+            try {
+                val i = android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:${context.packageName}")
+                )
+                context.startActivity(i)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Open phone Battery settings to allow ZX Linux", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("AUTOMATION, TUNNEL & GITHUB")

@@ -294,7 +294,7 @@ fun HomeScreen(
                 backgroundColor = Color(0xFF190C08),
                 onClick = {
                     if (!packStatus.isInstalling) {
-                        scope.launch { zxPackManager.downloadAndInstall() }
+                        zxPackManager.startDownloadAndInstall()
                     }
                 },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
@@ -316,15 +316,31 @@ fun HomeScreen(
                         Text("Download zx1.tar Pack", color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
                             text = if (packStatus.isInstalling) packStatus.message
-                            else "Python3 • Git • Cloudflared Tunnel",
+                            else "Python3 • Git • Curl • SSH • Nano • jq • Cloudflared",
                             color = ZXColors.PrimaryLight,
                             fontSize = 10.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (!packStatus.isInstalling) {
-                        Text("GET", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    if (packStatus.isInstalling) {
+                        Text(
+                            "Cancel",
+                            color = ZXColors.Red,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, ZXColors.Red.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                .clickable { zxPackManager.cancelDownload() }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    } else {
+                        Text(
+                            "GET",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(ZXColors.Primary)
@@ -335,10 +351,10 @@ fun HomeScreen(
                 if (packStatus.isInstalling) {
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = { packStatus.progress.coerceIn(0f, 1f) },
+                        progress = { packStatus.progress.coerceIn(0.02f, 1f) },
                         color = ZXColors.Primary,
                         trackColor = ZXColors.SurfaceElevated,
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50))
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50))
                     )
                 }
             }

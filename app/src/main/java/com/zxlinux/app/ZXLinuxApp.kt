@@ -41,9 +41,10 @@ class ZXLinuxApp : Application() {
         fileRepo = FileRepository(this, bootstrap)
         projectRepo = ProjectRepository(bootstrap)
         storageAnalyzer = StorageAnalyzer(bootstrap)
-        zxPackManager = ZxPackManager(engine, prefs)
+        zxPackManager = ZxPackManager(this, engine, prefs)
         githubConnector = GitHubConnector(engine, prefs)
         botTunnelManager = BotAndTunnelManager(this, engine, prefs)
         bootstrap.checkState()
+        zxPackManager.refreshInstalledState()
     }
 }

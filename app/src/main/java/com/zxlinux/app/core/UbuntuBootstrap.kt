@@ -422,6 +422,28 @@ class UbuntuBootstrap(private val context: Context) {
         val zxDesktop = File(rootfsDir, "usr/local/bin/zx-desktop")
         zxDesktop.writeText(ZX_DESKTOP_SCRIPT)
         makeExecutable(zxDesktop)
+
+        // Write /usr/local/bin/pkg (Termux-compatible wrapper mapping pkg -> apt-get)
+        val pkgWrapper = File(rootfsDir, "usr/local/bin/pkg")
+        pkgWrapper.writeText(
+            """
+            #!/bin/bash
+            CMD="${'$'}{1:-help}"
+            shift 2>/dev/null || true
+            case "${'$'}CMD" in
+              install|i) apt-get update && apt-get install -y "${'$'}@" ;;
+              update|up) apt-get update "${'$'}@" ;;
+              upgrade|ug) apt-get update && apt-get upgrade -y "${'$'}@" ;;
+              uninstall|remove|rm) apt-get remove -y "${'$'}@" ;;
+              search|s) apt-cache search "${'$'}@" ;;
+              show) apt-cache show "${'$'}@" ;;
+              list-installed) dpkg -l | grep '^ii' ;;
+              clean) apt-get clean && rm -rf /tmp/* ;;
+              *) echo "ZX Linux Termux-compat pkg: pkg install|update|upgrade|remove|search|list-installed|clean <pkg>" ;;
+            esac
+            """.trimIndent() + "\n"
+        )
+        makeExecutable(pkgWrapper)
     }
 
     fun ensureZxSkeleton() {

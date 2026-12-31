@@ -2,11 +2,12 @@
 set -euo pipefail
 
 # ==============================================================================
-# ZX Linux — Build `zx1.tar` Release Tool Pack (ARM64)
+# ZX Linux v4.0.0 — Build `zx1.tar` Termux-Power Tool Pack (ARM64, gzip-packed)
 # Bundles:
-#   1. Official Cloudflare Local Tunnel (`usr/local/bin/cloudflared`)
-#   2. Ubuntu 24.04 Noble ARM64 `.deb` packages for `python3` & `git` (+ core deps)
-#   3. `install-zx1.sh` offline installer that installs & cleans up temp files
+#   - Official Cloudflare Local Tunnel (`usr/local/bin/cloudflared`)
+#   - Ubuntu 24.04 ARM64 .debs: python3, git, curl, wget, nano, vim-tiny,
+#     jq, zip, unzip, openssh-client, ca-certificates & core dependencies
+#   - `install-zx1.sh` offline installer with /etc/zx1_installed marker & cleanup
 # ==============================================================================
 
 OUT_PATH="${1:-dist/zx1.tar}"
@@ -27,12 +28,13 @@ chmod 0755 "$STAGE/usr/local/bin/cloudflared"
 
 echo "==> Downloading Ubuntu 24.04 (noble) ARM64 package index..."
 PORTS_BASE="http://ports.ubuntu.com/ubuntu-ports"
-curl -fsSL "$PORTS_BASE/dists/noble/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-main.gz"
-curl -fsSL "$PORTS_BASE/dists/noble-updates/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-upd.gz"
+curl -fsSL -A "Debian APT-HTTP/1.3 (2.8.0)" "$PORTS_BASE/dists/noble/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-main.gz"
+curl -fsSL -A "Debian APT-HTTP/1.3 (2.8.0)" "$PORTS_BASE/dists/noble-updates/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-upd.gz"
+curl -fsSL -A "Debian APT-HTTP/1.3 (2.8.0)" "$PORTS_BASE/dists/noble/universe/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-uni.gz"
 
-echo "==> Resolving python3, git, ca-certificates & core ARM64 .deb dependencies..."
-python3 - "$PORTS_BASE" "$DEBS" "$WORK_DIR/Packages-main.gz" "$WORK_DIR/Packages-upd.gz" <<'PY'
-import gzip, os, re, sys, urllib.request
+echo "==> Resolving popular Termux-equivalent ARM64 .deb dependencies..."
+python3 - "$PORTS_BASE" "$DEBS" "$WORK_DIR/Packages-main.gz" "$WORK_DIR/Packages-upd.gz" "$WORK_DIR/Packages-uni.gz" <<'PY'
+import gzip, os, re, subprocess, sys
 
 base, debs_dir = sys.argv[1], sys.argv[2]
 indices = sys.argv[3:]
@@ -52,18 +54,24 @@ for idx_path in indices:
                 k, v = line.split(":", 1)
                 block[k.strip()] = v.strip()
 
-# Already present in ubuntu-base 24.04; skip bloated or virtual/preinstalled bases
 skip = {
     "libc6", "libgcc-s1", "libstdc++6", "zlib1g", "debconf", "dpkg", "tar",
     "coreutils", "base-files", "bash", "dash", "sed", "grep", "perl-base",
-    "adduser", "sensible-utils", "ca-certificates-java", "systemd", "dbus"
+    "adduser", "sensible-utils", "ca-certificates-java", "systemd", "dbus",
+    "perl", "perl-modules-5.38"
 }
-roots = ["python3", "python3-minimal", "libpython3-stdlib", "git", "git-man", "ca-certificates", "libcurl3t64-gnutls", "libexpat1", "liberror-perl", "libssl3t64"]
+roots = [
+    "python3", "python3-minimal", "libpython3-stdlib",
+    "git", "git-man", "liberror-perl",
+    "curl", "wget", "jq", "zip", "unzip", "nano", "vim-tiny",
+    "openssh-client", "ca-certificates", "libcurl3t64-gnutls",
+    "libcurl4t64", "libexpat1", "libssl3t64"
+]
 
 selected = {}
 queue = list(roots)
 visited = set()
-MAX_PKGS = 45
+MAX_PKGS = 75
 
 def parse_deps(raw):
     out = []
@@ -87,12 +95,10 @@ while queue and len(selected) < MAX_PKGS:
     fname = info.get("Filename")
     if fname:
         selected[pkg] = fname
-    # Follow Pre-Depends and Depends (keep lean)
     for dep in parse_deps(info.get("Pre-Depends", "")) + parse_deps(info.get("Depends", "")):
         if dep not in visited and dep not in skip and dep in packages:
             queue.append(dep)
 
-import subprocess
 print(f"Selected {len(selected)} ARM64 packages for zx1.tar:")
 ok_count = 0
 for name, rel in sorted(selected.items()):
@@ -105,39 +111,44 @@ for name, rel in sorted(selected.items()):
     else:
         print(f"  WARN: skipped {name}")
 print(f"Downloaded {ok_count}/{len(selected)} ARM64 .deb packages.")
-if ok_count < 5:
+if ok_count < 15:
     raise SystemExit(f"Too few .deb packages downloaded ({ok_count})!")
 PY
 
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Tool Pack (zx1.tar) ==="
+echo "=== Installing ZX Linux Tool Pack (zx1.tar v4.0) ==="
 if [ -f /usr/local/bin/cloudflared ]; then
     chmod 0755 /usr/local/bin/cloudflared
-    echo "[OK] cloudflared ready: $(/usr/local/bin/cloudflared --version 2>&1 | head -n 1)"
+    echo "[OK] cloudflared: $(/usr/local/bin/cloudflared --version 2>&1 | head -n 1)"
 fi
+dpkg --configure -a 2>/dev/null || true
 if [ -d /var/cache/zx1/debs ] && ls /var/cache/zx1/debs/*.deb >/dev/null 2>&1; then
-    echo "Unpacking ARM64 .deb packages (python3, git, deps)..."
+    echo "Installing Termux-compat ARM64 packages..."
     dpkg -i --force-depends --force-overwrite /var/cache/zx1/debs/*.deb 2>&1 || true
     dpkg --configure -a 2>&1 || true
 fi
-command -v python3 >/dev/null 2>&1 && echo "[OK] $(python3 --version 2>&1)" || echo "[WARN] python3 needs apt-get -f install"
-command -v git >/dev/null 2>&1 && echo "[OK] $(git --version 2>&1)" || echo "[WARN] git needs apt-get -f install"
+command -v update-ca-certificates >/dev/null 2>&1 && update-ca-certificates >/dev/null 2>&1 || true
+for c in python3 git curl wget jq zip unzip nano ssh cloudflared; do
+    command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
+done
+echo "zx1=v4.0.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar complete & temp cache cleaned! ==="
+echo "=== zx1.tar installed once & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
+version=4.0.0
 arch=arm64
 ubuntu=24.04
-tools=python3,git,cloudflared
+tools=python3,git,curl,wget,jq,zip,unzip,nano,vim,openssh-client,ca-certificates,cloudflared
 built=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 EOF
 
-echo "==> Packing $OUT_PATH..."
-tar -cf "$OUT_PATH" -C "$STAGE" .
+echo "==> Packing gzip-compressed $OUT_PATH (auto-detected by ZxPackManager)..."
+tar -czf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar built successfully!"
+echo "==> zx1.tar v4.0.0 built successfully!"

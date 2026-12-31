@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Coffee
@@ -209,6 +210,8 @@ fun BrandToolIcon(
         "nano" -> Icons.Rounded.EditNote
         "xfce" -> Icons.Rounded.Computer
         "cloudflared" -> Icons.Rounded.Public
+        "android_kit" -> Icons.Rounded.Android
+        "termux_core" -> Icons.Rounded.Terminal
         else -> Icons.Rounded.Code
     }
 

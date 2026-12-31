@@ -53,9 +53,13 @@ data class ToolItem(
     val removeCmd: String,
     val colorHex: Long,
     val shortBadge: String,
+    val sizeHint: String = "",
     val installed: Boolean = false,
     val installedVersion: String = "",
-    val installing: Boolean = false
+    val installing: Boolean = false,
+    val installProgress: Float = 0f,
+    val installStatusText: String = "",
+    val installLogs: List<String> = emptyList()
 )
 
 enum class ProjectTemplate(
@@ -66,6 +70,7 @@ enum class ProjectTemplate(
     val runCmd: String,
     val colorHex: Long
 ) {
+    ANDROID_APP("android", "Android App", "Gradle Java APK", "MyAndroidApp", "bash build.sh", 0xFF22C55E),
     CPP("cpp", "C++ Project", "C++ Console App", "MyCppProject", "g++ -O2 main.cpp -o app && ./app", 0xFF3B82F6),
     PYTHON("python", "Python", "Python Script", "PyScript", "python3 main.py", 0xFFFACC15),
     TELEGRAM_BOT("tg_bot", "Telegram Bot", "Python Polling Bot", "TelegramBot", "python3 bot.py", 0xFF229ED9),
@@ -168,6 +173,9 @@ data class ZxPackStatus(
     val isInstalling: Boolean = false,
     val progress: Float = 0f,
     val message: String = "",
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedText: String = "",
     val error: String? = null,
     val installed: Boolean = false
 )

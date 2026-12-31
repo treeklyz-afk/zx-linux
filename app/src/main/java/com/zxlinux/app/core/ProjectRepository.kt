@@ -149,10 +149,90 @@ class ProjectRepository(private val bootstrap: UbuntuBootstrap) {
                 botDir.mkdirs()
                 populateTemplate(botDir, ProjectTemplate.TELEGRAM_BOT)
             }
+            val androidDir = File(projectsDir, "MyAndroidApp")
+            if (!androidDir.exists()) {
+                androidDir.mkdirs()
+                populateTemplate(androidDir, ProjectTemplate.ANDROID_APP)
+            }
         }
 
         fun populateTemplate(dir: File, template: ProjectTemplate) {
             when (template) {
+                ProjectTemplate.ANDROID_APP -> {
+                    File(dir, "app/src/main/java/com/example/zxapp").mkdirs()
+                    File(dir, "app/src/main/res/values").mkdirs()
+                    File(dir, "settings.gradle").writeText("rootProject.name = 'MyAndroidApp'\ninclude ':app'\n")
+                    File(dir, "build.gradle").writeText(
+                        """
+                        plugins {
+                            id 'com.android.application' version '8.5.2' apply false
+                        }
+                        """.trimIndent() + "\n"
+                    )
+                    File(dir, "app/build.gradle").writeText(
+                        """
+                        plugins { id 'com.android.application' }
+                        android {
+                            namespace 'com.example.zxapp'
+                            compileSdk 34
+                            defaultConfig {
+                                applicationId 'com.example.zxapp'
+                                minSdk 24
+                                targetSdk 34
+                                versionCode 1
+                                versionName '1.0'
+                            }
+                        }
+                        """.trimIndent() + "\n"
+                    )
+                    File(dir, "app/src/main/AndroidManifest.xml").writeText(
+                        """
+                        <?xml version="1.0" encoding="utf-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <application android:label="ZX App">
+                                <activity android:name=".MainActivity" android:exported="true">
+                                    <intent-filter>
+                                        <action android:name="android.intent.action.MAIN" />
+                                        <category android:name="android.intent.category.LAUNCHER" />
+                                    </intent-filter>
+                                </activity>
+                            </application>
+                        </manifest>
+                        """.trimIndent() + "\n"
+                    )
+                    File(dir, "app/src/main/java/com/example/zxapp/MainActivity.java").writeText(
+                        """
+                        package com.example.zxapp;
+
+                        import android.app.Activity;
+                        import android.os.Bundle;
+                        import android.widget.TextView;
+
+                        public class MainActivity extends Activity {
+                            @Override
+                            protected void onCreate(Bundle savedInstanceState) {
+                                super.onCreate(savedInstanceState);
+                                TextView tv = new TextView(this);
+                                tv.setText("Built inside ZX Linux!");
+                                setContentView(tv);
+                            }
+                        }
+                        """.trimIndent() + "\n"
+                    )
+                    File(dir, "build.sh").writeText(
+                        """
+                        #!/bin/bash
+                        echo "=== ZX Linux Android Build Studio ==="
+                        command -v java >/dev/null 2>&1 && java -version || echo "Install 'Java 21' & 'Android Build Kit' from Toolchain Manager!"
+                        command -v gradle >/dev/null 2>&1 && gradle --version | head -n 3 || echo "Tip: run 'pkg install openjdk-21-jdk aapt apksigner gradle'"
+                        if command -v gradle >/dev/null 2>&1 && [ -n "${'$'}ANDROID_HOME" ]; then
+                            gradle assembleDebug
+                        else
+                            echo "Project ready! Open app/src/main/java/com/example/zxapp/MainActivity.java in VS Code Editor."
+                        fi
+                        """.trimIndent() + "\n"
+                    )
+                }
                 ProjectTemplate.TELEGRAM_BOT -> {
                     File(dir, "bot.py").writeText(
                         """

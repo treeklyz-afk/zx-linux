@@ -388,30 +388,136 @@ class UbuntuEngine(
         }
     }
 
+    fun installToolAsync(tool: ToolItem) {
+        scope.launch {
+            installTool(tool)
+        }
+    }
+
     suspend fun installTool(tool: ToolItem): Boolean = withContext(Dispatchers.IO) {
         if (!canExecuteProot()) {
-            _toolBannerMessage.value = "Requires bundled Ubuntu ARM64 PRoot runtime"
+            _toolBannerMessage.value = "Extract Ubuntu ARM64 first"
             return@withContext false
         }
-        _tools.value = _tools.value.map { if (it.id == tool.id) it.copy(installing = true) else it }
-        _toolBannerMessage.value = "Installing ${tool.name}..."
         try {
-            val output = runCommandOnce("${tool.installCmd} 2>&1")
+            ZXLinuxService.start(context)
+        } catch (_: Exception) {
+        }
+        val logs = mutableListOf<String>()
+        fun updateTool(progress: Float, statusText: String, done: Boolean = false, installed: Boolean? = null, version: String? = null) {
+            _tools.value = _tools.value.map { cur ->
+                if (cur.id == tool.id) {
+                    cur.copy(
+                        installing = !done,
+                        installProgress = progress.coerceIn(0f, 1f),
+                        installStatusText = statusText,
+                        installLogs = logs.takeLast(14),
+                        installed = installed ?: cur.installed,
+                        installedVersion = version ?: cur.installedVersion
+                    )
+                } else cur
+            }
+        }
+
+        updateTool(0.05f, "Preparing package manager...")
+        _toolBannerMessage.value = "Installing ${tool.name} (${tool.sizeHint.ifEmpty { "fetching" }})..."
+
+        val sizeRegex = Regex("""(\d+(?:[.,]\d+)?)\s*(kB|MB|GB|B)""", RegexOption.IGNORE_CASE)
+        val pctRegex = Regex("""(\d{1,3})%""")
+        var fetchedTotalKb = 0.0
+        var getCount = 0
+
+        try {
+            val safeCmd = "dpkg --configure -a 2>/dev/null || true; " +
+                "rm -f /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock 2>/dev/null || true; " +
+                "${tool.installCmd} 2>&1"
+            val proc = buildProotCommand(
+                shellPath = "/bin/bash",
+                command = safeCmd,
+                workingDir = "/home/zx",
+                asRoot = true
+            ).start()
+
+            val reader = BufferedReader(InputStreamReader(proc.inputStream))
+            var line: String?
+            var currentProgress = 0.08f
+            while (reader.readLine().also { line = it } != null) {
+                val raw = (line ?: continue).trim()
+                if (raw.isEmpty()) continue
+                logs.add(raw.take(120))
+
+                val lower = raw.lowercase()
+                when {
+                    lower.startsWith("get:") || lower.startsWith("hit:") -> {
+                        getCount++
+                        val m = sizeRegex.find(raw)
+                        val sizeStr = m?.value ?: ""
+                        if (m != null) {
+                            val num = m.groupValues[1].replace(",", ".").toDoubleOrNull() ?: 0.0
+                            val unit = m.groupValues[2].lowercase()
+                            fetchedTotalKb += when (unit) {
+                                "gb" -> num * 1024 * 1024
+                                "mb" -> num * 1024
+                                "kb" -> num
+                                else -> num / 1024.0
+                            }
+                        }
+                        currentProgress = (0.10f + (getCount * 0.025f)).coerceAtMost(0.66f)
+                        val fetchedLabel = if (fetchedTotalKb >= 1024.0) {
+                            String.format("%.1f MB", fetchedTotalKb / 1024.0)
+                        } else if (fetchedTotalKb > 0) {
+                            String.format("%.0f KB", fetchedTotalKb)
+                        } else sizeStr
+                        updateTool(
+                            currentProgress,
+                            "Downloading #$getCount • ${fetchedLabel.ifEmpty { tool.sizeHint }}"
+                        )
+                    }
+                    lower.startsWith("fetched ") -> {
+                        currentProgress = 0.70f
+                        updateTool(currentProgress, raw.take(64))
+                    }
+                    lower.startsWith("unpacking ") -> {
+                        currentProgress = (currentProgress + 0.03f).coerceIn(0.72f, 0.88f)
+                        updateTool(currentProgress, raw.take(54))
+                    }
+                    lower.startsWith("setting up ") -> {
+                        currentProgress = (currentProgress + 0.02f).coerceIn(0.88f, 0.96f)
+                        updateTool(currentProgress, raw.take(54))
+                    }
+                    pctRegex.containsMatchIn(raw) -> {
+                        val p = pctRegex.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 50
+                        currentProgress = (p / 100f).coerceIn(0.10f, 0.95f)
+                        updateTool(currentProgress, "Progress $p% • ${tool.sizeHint}")
+                    }
+                    else -> {
+                        updateTool(currentProgress, raw.take(54))
+                    }
+                }
+            }
+            proc.waitFor()
+
+            updateTool(0.98f, "Verifying installation...")
             val check = runCommandOnce("command -v ${tool.binaryCheck} >/dev/null 2>&1 && (${tool.versionCmd} 2>&1 | head -n 1)")
             val ok = check.isNotBlank() && !check.startsWith("Error:")
-            _tools.value = _tools.value.map {
-                if (it.id == tool.id) {
-                    it.copy(installed = ok, installedVersion = if (ok) check.take(42) else "", installing = false)
-                } else it
-            }
-            _toolBannerMessage.value = if (ok) {
-                "${tool.name} Installed Successfully!"
+            updateTool(
+                progress = if (ok) 1f else 0f,
+                statusText = if (ok) "Installed successfully!" else "Failed — tap Copy Log",
+                done = true,
+                installed = ok,
+                version = if (ok) check.take(42) else ""
+            )
+            if (ok) {
+                _toolBannerMessage.value = "${tool.name} Installed Successfully!"
             } else {
-                "Install failed — check internet connection (${output.lines().lastOrNull()?.take(60) ?: ""})"
+                val tail = logs.takeLast(6).joinToString("\n")
+                ErrorLogManager.log("Toolchain/${tool.id}", "Install failed for ${tool.name}", tail)
+                _toolBannerMessage.value = "${tool.name} failed — check Settings → Error Logs"
             }
             ok
         } catch (e: Exception) {
-            _tools.value = _tools.value.map { if (it.id == tool.id) it.copy(installing = false) else it }
+            ErrorLogManager.logThrowable("Toolchain/${tool.id}", e)
+            updateTool(0f, "Error: ${e.localizedMessage}", done = true)
             _toolBannerMessage.value = "Install error: ${e.localizedMessage}"
             false
         }
@@ -509,19 +615,21 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y build-essential gcc g++",
                 removeCmd = "apt-get remove -y gcc g++",
                 colorHex = 0xFF3B82F6,
-                shortBadge = "C++"
+                shortBadge = "C++",
+                sizeHint = "~180 MB"
             ),
             ToolItem(
                 id = "python3",
                 name = "Python 3",
-                subtitle = "Latest Python & pip",
+                subtitle = "Python 3.12, pip & venv",
                 category = ToolCategory.LANGUAGES,
                 binaryCheck = "python3",
                 versionCmd = "python3 --version",
                 installCmd = "apt-get update && apt-get install -y python3 python3-pip python3-venv",
                 removeCmd = "apt-get remove -y python3 python3-pip",
                 colorHex = 0xFFFACC15,
-                shortBadge = "PY"
+                shortBadge = "PY",
+                sizeHint = "~45 MB"
             ),
             ToolItem(
                 id = "node",
@@ -533,7 +641,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y nodejs npm",
                 removeCmd = "apt-get remove -y nodejs npm",
                 colorHex = 0xFF22C55E,
-                shortBadge = "JS"
+                shortBadge = "JS",
+                sizeHint = "~55 MB"
             ),
             ToolItem(
                 id = "java",
@@ -545,7 +654,34 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y openjdk-21-jdk",
                 removeCmd = "apt-get remove -y openjdk-21-jdk",
                 colorHex = 0xFFF97316,
-                shortBadge = "JVM"
+                shortBadge = "JVM",
+                sizeHint = "~320 MB"
+            ),
+            ToolItem(
+                id = "android_kit",
+                name = "Android Build Kit",
+                subtitle = "OpenJDK, aapt, apksigner & gradle",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "apksigner",
+                versionCmd = "apksigner --version",
+                installCmd = "apt-get update && apt-get install -y openjdk-21-jdk aapt apksigner gradle zipalign",
+                removeCmd = "apt-get remove -y aapt apksigner gradle zipalign",
+                colorHex = 0xFF10B981,
+                shortBadge = "APK",
+                sizeHint = "~380 MB"
+            ),
+            ToolItem(
+                id = "termux_core",
+                name = "Termux Core Utils",
+                subtitle = "curl, wget, jq, zip, unzip, ssh",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "jq",
+                versionCmd = "jq --version",
+                installCmd = "apt-get update && apt-get install -y curl wget jq zip unzip openssh-client nano vim-tiny htop tmux",
+                removeCmd = "apt-get remove -y jq htop tmux",
+                colorHex = 0xFFEF4444,
+                shortBadge = "TX",
+                sizeHint = "~28 MB"
             ),
             ToolItem(
                 id = "cloudflared",
@@ -557,7 +693,8 @@ class UbuntuEngine(
                 installCmd = "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared",
                 removeCmd = "rm -f /usr/local/bin/cloudflared",
                 colorHex = 0xFFF97316,
-                shortBadge = "CF"
+                shortBadge = "CF",
+                sizeHint = "~38 MB"
             ),
             ToolItem(
                 id = "git",
@@ -569,7 +706,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y git",
                 removeCmd = "apt-get remove -y git",
                 colorHex = 0xFFEF4444,
-                shortBadge = "GIT"
+                shortBadge = "GIT",
+                sizeHint = "~18 MB"
             ),
             ToolItem(
                 id = "vscode",
@@ -581,7 +719,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y curl && curl -fsSL https://code-server.dev/install.sh | sh",
                 removeCmd = "apt-get remove -y code-server || rm -f /usr/bin/code-server",
                 colorHex = 0xFF0EA5E9,
-                shortBadge = "VS"
+                shortBadge = "VS",
+                sizeHint = "~95 MB"
             ),
             ToolItem(
                 id = "cmake",
@@ -593,7 +732,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y cmake make ninja-build",
                 removeCmd = "apt-get remove -y cmake ninja-build",
                 colorHex = 0xFFA855F7,
-                shortBadge = "MK"
+                shortBadge = "MK",
+                sizeHint = "~40 MB"
             ),
             ToolItem(
                 id = "rust",
@@ -605,7 +745,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y rustc cargo",
                 removeCmd = "apt-get remove -y rustc cargo",
                 colorHex = 0xFFFB923C,
-                shortBadge = "RS"
+                shortBadge = "RS",
+                sizeHint = "~450 MB"
             ),
             ToolItem(
                 id = "nano",
@@ -617,7 +758,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y nano vim",
                 removeCmd = "apt-get remove -y nano vim",
                 colorHex = 0xFF14B8A6,
-                shortBadge = "ED"
+                shortBadge = "ED",
+                sizeHint = "~15 MB"
             ),
             ToolItem(
                 id = "xfce",
@@ -629,7 +771,8 @@ class UbuntuEngine(
                 installCmd = "apt-get update && apt-get install -y xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify dbus-x11",
                 removeCmd = "apt-get remove -y xfce4 tigervnc-standalone-server novnc",
                 colorHex = 0xFF6366F1,
-                shortBadge = "DE"
+                shortBadge = "DE",
+                sizeHint = "~380 MB"
             )
         )
     }

@@ -369,6 +369,7 @@ private fun ZXLinuxRoot(
                         )
                         SubScreen.TOOLCHAIN -> ToolchainScreen(
                             engine = app.engine,
+                            zxPackManager = app.zxPackManager,
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onOpenTerminalWithCmd = { cmd ->
                                 activeSubScreen = SubScreen.TERMINAL
