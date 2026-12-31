@@ -46,13 +46,17 @@ class UbuntuBootstrap(private val context: Context) {
     val prootLoader32: File
         get() = File(nativeLibDir, "libproot-loader32.so")
 
-    fun hasBundledRootfs(): Boolean {
-        return try {
-            context.assets.list("ubuntu")?.contains(ROOTFS_ASSET_NAME) == true
+    private fun findRootfsAssetName(): String? {
+        val list = try {
+            context.assets.list("ubuntu")?.toSet() ?: emptySet()
         } catch (_: IOException) {
-            false
+            emptySet()
         }
+        return listOf(ROOTFS_ASSET_NAME, "ubuntu-rootfs-arm64.tar.gz", "ubuntu-rootfs-arm64.tar")
+            .firstOrNull { it in list }
     }
+
+    fun hasBundledRootfs(): Boolean = findRootfsAssetName() != null
 
     fun readBundledVersion(): String {
         return try {
@@ -129,7 +133,8 @@ class UbuntuBootstrap(private val context: Context) {
             return@withContext true
         }
 
-        if (!hasBundledRootfs()) {
+        val assetName = findRootfsAssetName()
+        if (assetName == null) {
             ensureZxSkeleton()
             checkState()
             return@withContext false
@@ -163,24 +168,35 @@ class UbuntuBootstrap(private val context: Context) {
             prootTmpDir.mkdirs()
 
             val assetFd = try {
-                context.assets.openFd("ubuntu/$ROOTFS_ASSET_NAME")
+                context.assets.openFd("ubuntu/$assetName")
             } catch (_: Exception) {
                 null
             }
-            val totalCompressedBytes = assetFd?.length ?: 35L * 1024L * 1024L
+            val totalAssetBytes = assetFd?.length ?: 35L * 1024L * 1024L
             assetFd?.close()
 
             val countingStream = CountingInputStream(
-                BufferedInputStream(context.assets.open("ubuntu/$ROOTFS_ASSET_NAME"), 64 * 1024)
+                BufferedInputStream(context.assets.open("ubuntu/$assetName"), 64 * 1024)
             )
+            val bufferedForMagic = BufferedInputStream(countingStream, 8)
+            bufferedForMagic.mark(4)
+            val b0 = bufferedForMagic.read()
+            val b1 = bufferedForMagic.read()
+            bufferedForMagic.reset()
+            val isGzip = (b0 == 0x1F && b1 == 0x8B)
+            val tarSourceStream: java.io.InputStream = if (isGzip) {
+                GzipCompressorInputStream(bufferedForMagic, true)
+            } else {
+                bufferedForMagic
+            }
 
             val deferredHardLinks = mutableListOf<Pair<File, File>>()
             val deferredModes = mutableListOf<Pair<File, Int>>()
             var entryCount = 0
             var lastUiUpdate = 0L
 
-            GzipCompressorInputStream(countingStream, true).use { gzIn ->
-                TarArchiveInputStream(gzIn).use { tarIn ->
+            tarSourceStream.use { unpackedIn ->
+                TarArchiveInputStream(unpackedIn).use { tarIn ->
                     var entry: TarArchiveEntry? = tarIn.nextEntry
                     while (entry != null) {
                         val cleanName = entry.name.removePrefix("./").removePrefix("/")
@@ -238,7 +254,7 @@ class UbuntuBootstrap(private val context: Context) {
                         val now = System.currentTimeMillis()
                         if (now - lastUiUpdate > 120L) {
                             lastUiUpdate = now
-                            val frac = (countingStream.bytesRead.toFloat() / totalCompressedBytes.toFloat())
+                            val frac = (countingStream.bytesRead.toFloat() / totalAssetBytes.toFloat())
                                 .coerceIn(0.03f, 0.90f)
                             _status.value = ExtractionStatus(
                                 state = UbuntuState.EXTRACTING,
@@ -485,7 +501,7 @@ class UbuntuBootstrap(private val context: Context) {
     }
 
     companion object {
-        const val ROOTFS_ASSET_NAME = "ubuntu-rootfs-arm64.tar.gz"
+        const val ROOTFS_ASSET_NAME = "ubuntu-rootfs-arm64.bin"
 
         private val NEOFETCH_SCRIPT = """
 #!/bin/bash

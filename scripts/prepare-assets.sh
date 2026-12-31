@@ -110,7 +110,7 @@ ls -lh "$JNI_DIR"
 # ------------------------------------------------------------------------------
 UBUNTU_BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
 SUMS_FILE="$WORK_DIR/SHA256SUMS"
-ROOTFS_OUT="$ASSET_DIR/ubuntu-rootfs-arm64.tar.gz"
+ROOTFS_OUT="$ASSET_DIR/ubuntu-rootfs-arm64.bin"
 
 echo "==> Resolving latest Ubuntu 24.04 LTS ARM64 base release..."
 curl -fsSL "$UBUNTU_BASE_URL/SHA256SUMS" -o "$SUMS_FILE"

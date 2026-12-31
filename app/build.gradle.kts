@@ -64,8 +64,8 @@ android {
     }
 
     androidResources {
-        // Keep bundled rootfs tarballs uncompressed so extraction & APK install stay blazing fast
-        noCompress += listOf("gz", "xz", "tar", "deb")
+        // Keep bundled rootfs archives untouched & uncompressed by AAPT2 (we store as .bin so AAPT2 won't auto-gunzip)
+        noCompress += listOf("bin", "gz", "xz", "tar", "deb")
     }
 }
 
