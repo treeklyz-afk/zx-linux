@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -63,17 +66,22 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zxlinux.app.core.AnsiParser
 import com.zxlinux.app.core.UbuntuEngine
+import com.zxlinux.app.core.ZXLinuxService
+import com.zxlinux.app.ui.components.ZXPrimaryButton
 import com.zxlinux.app.ui.components.ZXStatusPill
+import com.zxlinux.app.ui.components.bounceClickable
 import com.zxlinux.app.ui.theme.ZXColors
 
 @Composable
 fun TerminalScreen(
     engine: UbuntuEngine,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onExtractUbuntu: () -> Unit
 ) {
     val context = LocalContext.current
     val lines by engine.terminalLines.collectAsState()
@@ -81,6 +89,8 @@ fun TerminalScreen(
     val selectedShell by engine.selectedShell.collectAsState()
     val fontSize by engine.prefs.terminalFontSize.collectAsState()
     val history by engine.prefs.commandHistory.collectAsState()
+    val serviceRunning by ZXLinuxService.isRunning.collectAsState()
+    val canRun = engine.canExecuteProot()
 
     var input by remember { mutableStateOf("") }
     var showShellMenu by remember { mutableStateOf(false) }
@@ -88,7 +98,7 @@ fun TerminalScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(canRun) {
         engine.ensureShellStarted()
     }
 
@@ -110,50 +120,67 @@ fun TerminalScreen(
             .background(ZXColors.Background)
             .imePadding()
     ) {
-        // Header
+        // Header with quick Background Service button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBackIosNew,
-                    contentDescription = "Back",
-                    tint = ZXColors.TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.ArrowBackIosNew, "Back", tint = ZXColors.TextPrimary, modifier = Modifier.size(18.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ZXColors.Primary.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Terminal, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(18.dp))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Terminal", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
             }
-            Box(
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (serviceRunning) ZXColors.GreenBg else ZXColors.Surface,
+                border = BorderStroke(1.dp, if (serviceRunning) ZXColors.GreenBorder else ZXColors.CardBorder),
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ZXColors.Primary.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
+                    .padding(end = 6.dp)
+                    .bounceClickable { ZXLinuxService.toggle(context) }
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Terminal,
-                    contentDescription = null,
-                    tint = ZXColors.PrimaryLight,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Dns,
+                        null,
+                        tint = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (serviceRunning) "BG On" else "BG Off",
+                        color = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Terminal",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = ZXColors.TextPrimary
-            )
         }
 
-        // Shell Selector + Status Row
+        // Shell Selector + Status Pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -167,22 +194,19 @@ fun TerminalScreen(
                         .clickable { showShellMenu = true }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = selectedShell.label,
                             color = ZXColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = ZXColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ZXColors.TextSecondary, modifier = Modifier.size(17.dp))
                     }
                 }
                 DropdownMenu(
@@ -193,29 +217,38 @@ fun TerminalScreen(
                     engine.shellOptions.forEach { opt ->
                         DropdownMenuItem(
                             text = { Text(opt.label, color = ZXColors.TextPrimary) },
-                            onClick = {
-                                showShellMenu = false
-                                engine.selectShell(opt)
-                            }
+                            onClick = { showShellMenu = false; engine.selectShell(opt) }
                         )
                     }
                 }
             }
 
             ZXStatusPill(
-                text = if (running) "Running" else "Stopped",
+                text = if (running) "Running" else "Offline",
                 isOnline = running
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        // One-tap Extract Ubuntu Banner when not ready
+        if (!canRun && engine.bootstrap.hasBundledRootfs()) {
+            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                ZXPrimaryButton(
+                    text = "Extract Bundled Ubuntu Now",
+                    height = 40.dp,
+                    onClick = onExtractUbuntu,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Terminal Output Viewport
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 10.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(ZXColors.BackgroundDeep)
                 .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(14.dp))
@@ -223,7 +256,7 @@ fun TerminalScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(lines, key = { it.id }) { line ->
@@ -243,24 +276,65 @@ fun TerminalScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Termux-style Extra Keys Bar for effortless mobile typing
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            val extraKeys = listOf(
+                "CTRL+C" to { engine.sendCtrlC() },
+                "TAB" to { engine.sendRawInput("\t") },
+                "ESC" to { engine.sendRawInput("\u001B") },
+                "↑" to { history.firstOrNull()?.let { input = it } ?: Unit },
+                "~" to { input += "~" },
+                "/" to { input += "/" },
+                "-" to { input += "-" },
+                "|" to { input += "|" },
+                "neofetch" to { engine.sendCommand("neofetch") },
+                "ls -la" to { engine.sendCommand("ls -la") }
+            )
+            extraKeys.forEach { (label, action) ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = ZXColors.SurfaceVariant,
+                    border = BorderStroke(1.dp, ZXColors.CardBorder),
+                    modifier = Modifier.bounceClickable(scaleDown = 0.9f, onClick = action)
+                ) {
+                    Text(
+                        text = label,
+                        color = ZXColors.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Command Input Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = ZXColors.Surface,
                 border = BorderStroke(1.dp, ZXColors.CardBorder),
                 modifier = Modifier.weight(1f)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -268,9 +342,9 @@ fun TerminalScreen(
                         color = if (selectedShell.asRoot) ZXColors.Red else ZXColors.Green,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        fontSize = 14.sp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     BasicTextField(
                         value = input,
                         onValueChange = { input = it },
@@ -278,7 +352,7 @@ fun TerminalScreen(
                         textStyle = TextStyle(
                             color = ZXColors.TextPrimary,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp
+                            fontSize = 13.sp
                         ),
                         cursorBrush = SolidColor(ZXColors.PrimaryLight),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -286,11 +360,7 @@ fun TerminalScreen(
                         decorationBox = { inner ->
                             Box {
                                 if (input.isEmpty()) {
-                                    Text(
-                                        text = "Type command...",
-                                        color = ZXColors.TextMuted,
-                                        fontSize = 14.sp
-                                    )
+                                    Text("Type command...", color = ZXColors.TextMuted, fontSize = 13.sp)
                                 }
                                 inner()
                             }
@@ -302,64 +372,37 @@ fun TerminalScreen(
 
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ZXColors.Primary)
-                    .clickable { submitCommand() },
+                    .size(42.dp)
+                    .bounceClickable(scaleDown = 0.9f) { submitCommand() }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ZXColors.Primary),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Send,
-                    contentDescription = "Send",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(Icons.Rounded.Send, "Send", tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Quick Toolbar: Clear, History, Resize, More
+        // Quick Toolbar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            TermActionChip(
-                label = "Clear",
-                icon = Icons.Rounded.DeleteSweep,
-                modifier = Modifier.weight(1f),
-                onClick = { engine.clearTerminal() }
-            )
-            TermActionChip(
-                label = "History",
-                icon = Icons.Rounded.History,
-                modifier = Modifier.weight(1f),
-                onClick = { showHistoryDialog = true }
-            )
-            TermActionChip(
-                label = "Resize",
-                icon = Icons.Rounded.OpenInFull,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    val next = when {
-                        fontSize < 12 -> 12
-                        fontSize < 14 -> 14
-                        fontSize < 16 -> 16
-                        else -> 10
-                    }
-                    engine.prefs.setTerminalFontSize(next)
-                    Toast.makeText(context, "Font size: ${next}sp", Toast.LENGTH_SHORT).show()
+            TermActionChip("Clear", Icons.Rounded.DeleteSweep, Modifier.weight(1f)) { engine.clearTerminal() }
+            TermActionChip("History", Icons.Rounded.History, Modifier.weight(1f)) { showHistoryDialog = true }
+            TermActionChip("Resize", Icons.Rounded.OpenInFull, Modifier.weight(1f)) {
+                val next = when {
+                    fontSize < 12 -> 12
+                    fontSize < 14 -> 14
+                    fontSize < 16 -> 16
+                    else -> 10
                 }
-            )
+                engine.prefs.setTerminalFontSize(next)
+                Toast.makeText(context, "Font size: ${next}sp", Toast.LENGTH_SHORT).show()
+            }
             Box(modifier = Modifier.weight(1f)) {
-                TermActionChip(
-                    label = "More",
-                    icon = Icons.Rounded.MoreHoriz,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { showMoreMenu = true }
-                )
+                TermActionChip("More", Icons.Rounded.MoreHoriz, Modifier.fillMaxWidth()) { showMoreMenu = true }
                 DropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
@@ -372,10 +415,6 @@ fun TerminalScreen(
                     DropdownMenuItem(
                         text = { Text("Run zx-info", color = ZXColors.TextPrimary) },
                         onClick = { showMoreMenu = false; engine.sendCommand("zx-info") }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Send Ctrl+C", color = ZXColors.Amber) },
-                        onClick = { showMoreMenu = false; engine.sendCtrlC() }
                     )
                     DropdownMenuItem(
                         text = { Text("Copy Output", color = ZXColors.TextPrimary) },
@@ -391,10 +430,14 @@ fun TerminalScreen(
                         text = { Text("Restart Shell", color = ZXColors.PrimaryLight) },
                         onClick = { showMoreMenu = false; engine.restartShell() }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Re-extract Ubuntu", color = ZXColors.Amber) },
+                        onClick = { showMoreMenu = false; onExtractUbuntu() }
+                    )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
     }
 
     if (showHistoryDialog) {
@@ -403,13 +446,13 @@ fun TerminalScreen(
             containerColor = ZXColors.Surface,
             title = { Text("Command History", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
-                LazyColumn(modifier = Modifier.height(260.dp)) {
+                LazyColumn(modifier = Modifier.height(240.dp)) {
                     items(history) { cmd ->
                         Text(
                             text = "$ $cmd",
                             color = ZXColors.TextPrimary,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
@@ -417,7 +460,7 @@ fun TerminalScreen(
                                     showHistoryDialog = false
                                     input = cmd
                                 }
-                                .padding(vertical = 10.dp, horizontal = 8.dp)
+                                .padding(vertical = 9.dp, horizontal = 8.dp)
                         )
                     }
                 }
@@ -444,30 +487,21 @@ private fun TermActionChip(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = ZXColors.Surface,
         border = BorderStroke(1.dp, ZXColors.CardBorder),
         modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .height(46.dp)
+            .bounceClickable(scaleDown = 0.92f, onClick = onClick)
+            .clip(RoundedCornerShape(10.dp))
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = ZXColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = label,
-                color = ZXColors.TextSecondary,
-                fontSize = 10.sp
-            )
+            Icon(icon, label, tint = ZXColors.TextSecondary, modifier = Modifier.size(16.dp))
+            Text(label, color = ZXColors.TextSecondary, fontSize = 9.sp, maxLines = 1, softWrap = false)
         }
     }
 }

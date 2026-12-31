@@ -46,14 +46,25 @@ class UbuntuBootstrap(private val context: Context) {
     val prootLoader32: File
         get() = File(nativeLibDir, "libproot-loader32.so")
 
+    private fun canOpenAsset(path: String): Boolean {
+        return try {
+            context.assets.open(path).use { true }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun findRootfsAssetName(): String? {
+        val candidates = listOf(ROOTFS_ASSET_NAME, "ubuntu-rootfs-arm64.tar.gz", "ubuntu-rootfs-arm64.tar")
+        for (name in candidates) {
+            if (canOpenAsset("ubuntu/$name")) return name
+        }
         val list = try {
             context.assets.list("ubuntu")?.toSet() ?: emptySet()
         } catch (_: IOException) {
             emptySet()
         }
-        return listOf(ROOTFS_ASSET_NAME, "ubuntu-rootfs-arm64.tar.gz", "ubuntu-rootfs-arm64.tar")
-            .firstOrNull { it in list }
+        return candidates.firstOrNull { it in list }
     }
 
     fun hasBundledRootfs(): Boolean = findRootfsAssetName() != null
@@ -74,9 +85,11 @@ class UbuntuBootstrap(private val context: Context) {
     }
 
     fun isExtracted(): Boolean {
-        return readyMarker.exists() &&
+        val hasShell = File(rootfsDir, "usr/bin/bash").exists() ||
             File(rootfsDir, "bin/bash").exists() ||
-            (readyMarker.exists() && File(rootfsDir, "usr/bin/bash").exists())
+            File(rootfsDir, "bin/sh").exists()
+        val hasEnv = File(rootfsDir, "usr/bin/env").exists() || File(rootfsDir, "bin/env").exists()
+        return readyMarker.exists() && hasShell && hasEnv
     }
 
     fun checkState() {
@@ -346,9 +359,25 @@ class UbuntuBootstrap(private val context: Context) {
     }
 
     private fun configureUbuntuSystem() {
-        // Ensure essential dirs exist
-        listOf("tmp", "var/tmp", "dev/shm", "proc", "sys", "dev", "sdcard", "usr/local/bin", "etc/apt/apt.conf.d")
-            .forEach { File(rootfsDir, it).mkdirs() }
+        // Ensure essential dirs exist (including X11 & runtime dirs for XFCE/VNC)
+        listOf(
+            "tmp", "tmp/.X11-unix", "var/tmp", "dev/shm", "proc", "sys", "dev",
+            "run", "var/run", "root/.vnc", "home/zx/.vnc", "sdcard",
+            "usr/local/bin", "etc/apt/apt.conf.d"
+        ).forEach { File(rootfsDir, it).mkdirs() }
+
+        // Ensure critical binaries are executable on Android ext4/f2fs
+        listOf("usr/bin/bash", "bin/bash", "usr/bin/sh", "bin/sh", "usr/bin/env", "usr/bin/dash")
+            .map { File(rootfsDir, it) }
+            .filter { it.exists() }
+            .forEach { makeExecutable(it) }
+
+        // Sticky perms for /tmp/.X11-unix
+        try {
+            Os.chmod(File(rootfsDir, "tmp").absolutePath, 1023) // 01777
+            Os.chmod(File(rootfsDir, "tmp/.X11-unix").absolutePath, 1023)
+        } catch (_: ErrnoException) {
+        }
 
         // DNS & hosts for when internet IS available (apt update/install)
         val resolv = File(rootfsDir, "etc/resolv.conf")

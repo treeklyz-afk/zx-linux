@@ -48,7 +48,7 @@ jobs:
       - name: Install native bundling tools (patchelf)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf dpkg curl
+          sudo apt-get install -y -qq patchelf dpkg curl python3
 
       - name: Download & bundle Ubuntu 24.04 ARM64 + PRoot
         env:
@@ -60,35 +60,58 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Inspect built APK contents
+      - name: Inspect & verify built APK contents
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           ls -lh "$APK"
           mkdir -p dist
-          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v1.0.0.apk"
+          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk"
           echo "=== Bundled PRoot libs inside APK ==="
-          unzip -l "$APK" | grep "lib/arm64-v8a/" || true
+          unzip -l "$APK" | grep "lib/arm64-v8a/"
           echo "=== Bundled Ubuntu rootfs inside APK ==="
-          unzip -l "$APK" | grep "assets/ubuntu/" || true
+          unzip -l "$APK" | grep "assets/ubuntu/"
+          echo "=== Verifying gzip magic bytes (1f8b) & bash inside APK rootfs ==="
+          python3 - <<'PY'
+          import zipfile, gzip, io, tarfile
+          with zipfile.ZipFile("dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk") as z:
+              data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
+              magic = data[:2].hex()
+              print("Size:", len(data), "bytes | Magic:", magic)
+              assert magic == "1f8b", f"Expected gzip magic 1f8b, got {magic}"
+              with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
+                  with tarfile.open(fileobj=gz, mode="r|*") as tar:
+                      names = set()
+                      for m in tar:
+                          names.add(m.name.lstrip("./"))
+                          if len(names) > 20000:
+                              break
+              for req in ["etc/os-release", "usr/bin/bash", "usr/bin/env"]:
+                  assert req in names, f"Missing {req} inside bundled Ubuntu rootfs!"
+              print("Verified gzip stream and core binaries OK!")
+          PY
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-Ubuntu-ARM64-APK
-          path: dist/ZX-Linux-Ubuntu-ARM64-v1.0.0.apk
+          name: ZX-Linux-Ubuntu-ARM64-v2.0.0-APK
+          path: dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk
           retention-days: 30
 
-      - name: Publish GitHub Release (on tag or manual dispatch)
+      - name: Publish GitHub Release (latest)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
-          name: "ZX Linux v1.0.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v2.0.0 (Build #${{ github.run_number }})"
+          make_latest: "true"
           body: |
-            ## ZX Linux — Bundled Ubuntu 24.04 LTS ARM64 Android APK
+            ## ZX Linux v2.0.0 — Bundled Ubuntu 24.04 LTS ARM64
 
-            - **Offline Bundled Ubuntu**: Extracts official Ubuntu 24.04 LTS Base ARM64 rootfs on first launch.
-            - **No Root Required**: Powered by Android-patched Termux PRoot (`libproot.so`, `libproot-loader.so`, `libtalloc.so`, `libandroid-shmem.so`).
-            - **Screens Included**: Home, ANSI Terminal, Desktop (Built-in Offline XFCE + X11 noVNC support), Files (with editor & SAF upload), Toolchain Manager, Projects, Storage Analyzer, Settings & Backup/Restore.
-          files: dist/ZX-Linux-Ubuntu-ARM64-v1.0.0.apk
+            ### What's Fixed & Upgraded
+            - **Font-Scale & Any-Screen-Size UI**: Clamped `fontScale` and strict equal-width 4-tab bottom navigation so `Home`, `Projects`, `Storage`, and `Settings` never clip on any phone.
+            - **Native Instant Ubuntu Desktop + X11 noVNC Hybrid**: Zero blank WebView! Built-in alpine desktop loads instantly with draggable real windows (Thunar Files, live PRoot Terminal, Server Monitor, Localhost Browser, Trash) and floating dock.
+            - **Real Background Server Foreground Service**: Keeps Python/Node/Flask/code-server/VNC alive in the background with wake/wifi lock, live uptime notification, and localhost port scanner.
+            - **Hardened Ubuntu PRoot Engine**: Verified gzip magic bytes (`1f8b`) + core binaries (`usr/bin/bash`, `usr/bin/env`, `etc/os-release`) directly inside the APK.
+            - **Animations & Custom Vector Icons**: Pulsing status beacons, orbit loader, spring bounce clickables, animated glow aura, and colorful vector tool icons.
+          files: dist/ZX-Linux-Ubuntu-ARM64-v2.0.0.apk
           generate_release_notes: false

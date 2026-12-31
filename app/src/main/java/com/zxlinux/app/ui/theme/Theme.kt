@@ -4,10 +4,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 
 object ZXColors {
@@ -17,7 +20,7 @@ object ZXColors {
     val SurfaceVariant = Color(0xFF181936)
     val SurfaceElevated = Color(0xFF1F2044)
     val CardBorder = Color(0xFF2B2C58)
-    val CardBorderGlow = Color(0xFF5B21B6)
+    val CardBorderGlow = Color(0xFF6D28D9)
 
     val Primary = Color(0xFF7C3AED)
     val PrimaryBright = Color(0xFF9333EA)
@@ -64,52 +67,70 @@ val ZXTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
+        fontSize = 22.sp,
+        lineHeight = 26.sp,
         color = ZXColors.TextPrimary
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
         color = ZXColors.TextPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         color = ZXColors.TextPrimary
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         color = ZXColors.TextPrimary
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
         color = ZXColors.TextSecondary
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
         color = ZXColors.TextPrimary
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
         color = ZXColors.TextSecondary
     )
 )
 
+/**
+ * Clamps Android system fontScale to [0.88f..1.08f] so large accessibility fonts or OEM display
+ * scaling (e.g. ColorOS/MIUI/OneUI) never clip bottom tabs or overflow compact dashboard cards.
+ */
 @Composable
 fun ZXLinuxTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = ZXDarkColorScheme,
-        typography = ZXTypography,
-        content = content
+    val systemDensity = LocalDensity.current
+    val safeDensity = Density(
+        density = systemDensity.density,
+        fontScale = systemDensity.fontScale.coerceIn(0.88f, 1.08f)
     )
+    CompositionLocalProvider(LocalDensity provides safeDensity) {
+        MaterialTheme(
+            colorScheme = ZXDarkColorScheme,
+            typography = ZXTypography,
+            content = content
+        )
+    }
 }

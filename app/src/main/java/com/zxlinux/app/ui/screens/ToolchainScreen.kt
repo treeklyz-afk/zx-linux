@@ -266,20 +266,11 @@ private fun ToolCardRow(
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(tool.colorHex).copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = tool.shortBadge,
-                    color = Color(tool.colorHex),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                )
-            }
+            com.zxlinux.app.ui.components.BrandToolIcon(
+                toolId = tool.id,
+                accentColor = Color(tool.colorHex),
+                size = 42.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -287,8 +278,9 @@ private fun ToolCardRow(
                 Text(
                     text = tool.name,
                     color = ZXColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
                 Text(
                     text = if (tool.installed && tool.installedVersion.isNotEmpty()) {
@@ -297,7 +289,7 @@ private fun ToolCardRow(
                         tool.subtitle
                     },
                     color = if (tool.installed) ZXColors.Green else ZXColors.TextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -307,11 +299,7 @@ private fun ToolCardRow(
 
             when {
                 tool.installing -> {
-                    CircularProgressIndicator(
-                        color = ZXColors.PrimaryLight,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    com.zxlinux.app.ui.components.AnimatedOrbitLoader(size = 28.dp)
                 }
                 tool.installed -> {
                     Surface(

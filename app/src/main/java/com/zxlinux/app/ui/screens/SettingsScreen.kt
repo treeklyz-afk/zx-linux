@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Logout
@@ -184,8 +185,19 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         SettingsMenuRow(
+            title = "Background Service",
+            subtitle = "Keep deployed servers & desktop active",
+            icon = androidx.compose.material.icons.Icons.Rounded.Dns,
+            iconTint = ZXColors.Green,
+            trailingBadge = if (com.zxlinux.app.core.ZXLinuxService.isRunning.collectAsState().value) "Enabled" else "Off",
+            onClick = { com.zxlinux.app.core.ZXLinuxService.toggle(context) }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingsMenuRow(
             title = "About ZX Linux",
-            subtitle = "Version 1.0.0 • Open Source Credits",
+            subtitle = "Version 2.0.0 • Open Source Credits",
             icon = Icons.Rounded.Info,
             iconTint = ZXColors.Amber,
             onClick = { showAboutDialog = true }
@@ -384,7 +396,7 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v1.0.0\nCloud • Code • Create\n\n" +
+                    "ZX Linux v2.0.0\nCloud • Code • Create\n\n" +
                         "Bundles Ubuntu 24.04 LTS ARM64 base rootfs and Termux PRoot inside the APK for offline extraction and direct execution on Android ARM64 devices.\n\n" +
                         "Credits:\n• Ubuntu Base (Canonical)\n• PRoot (Termux packaging)\n• Apache Commons Compress\n• Jetpack Compose & Material 3",
                     color = ZXColors.TextSecondary,

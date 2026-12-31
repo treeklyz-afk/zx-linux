@@ -1,12 +1,12 @@
 package com.zxlinux.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,12 +45,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zxlinux.app.core.NavTab
 import com.zxlinux.app.core.StorageCategoryStat
 import com.zxlinux.app.ui.theme.ZXColors
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun ZXCard(
@@ -59,14 +62,14 @@ fun ZXCard(
     borderColor: Color = ZXColors.CardBorder,
     backgroundColor: Color = ZXColors.Surface,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(14.dp),
+    contentPadding: PaddingValues = PaddingValues(13.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = modifier
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.bounceClickable(scaleDown = 0.97f, onClick = onClick) else Modifier)
+            .clip(shape),
         shape = shape,
         color = backgroundColor,
         border = BorderStroke(1.dp, borderColor)
@@ -86,23 +89,25 @@ fun ZXStatusPill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(bgColor.copy(alpha = 0.92f))
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .background(bgColor.copy(alpha = 0.94f))
+            .border(1.dp, accentColor.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(accentColor)
+        PulsingBeaconDot(
+            color = accentColor,
+            size = 7.dp,
+            active = isOnline
         )
         Text(
             text = text,
             color = ZXColors.TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -113,7 +118,7 @@ fun ZXPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 50.dp,
+    height: Dp = 46.dp,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
     val gradient = Brush.horizontalGradient(
@@ -144,27 +149,34 @@ fun ZXPrimaryButton(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 14.dp)
             ) {
                 if (leadingIcon != null) leadingIcon()
                 Text(
                     text = text,
                     color = if (enabled) Color.White else ZXColors.TextMuted,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
+/**
+ * Responsive 4-tab bottom navigation bar: each tab strictly gets weight(1f) so
+ * Home, Projects, Storage, and Settings NEVER overflow or clip on ANY phone width or font scale.
+ */
 @Composable
 fun ZXBottomBar(
     currentTab: NavTab,
     onSelectTab: (NavTab) -> Unit
 ) {
     Surface(
-        color = Color(0xFF0C0D1D),
+        color = Color(0xFF0C0D1E),
         border = BorderStroke(1.dp, ZXColors.Divider),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -172,13 +184,21 @@ fun ZXBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .padding(vertical = 6.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                val tint = if (selected) ZXColors.PrimaryLight else ZXColors.TextSecondary
+                val tint by animateColorAsState(
+                    targetValue = if (selected) ZXColors.PrimaryLight else ZXColors.TextSecondary,
+                    animationSpec = tween(220),
+                    label = "tabTint"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) ZXColors.Primary.copy(alpha = 0.22f) else Color.Transparent,
+                    animationSpec = tween(220),
+                    label = "tabBg"
+                )
                 val icon = when (tab) {
                     NavTab.HOME -> Icons.Rounded.Home
                     NavTab.PROJECTS -> Icons.Rounded.Folder
@@ -187,22 +207,34 @@ fun ZXBottomBar(
                 }
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .weight(1f)
+                        .bounceClickable(scaleDown = 0.9f) { onSelectTab(tab) }
+                        .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = tab.label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(pillBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = tab.label,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Text(
                         text = tab.label,
                         color = tint,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
@@ -221,18 +253,17 @@ fun StorageDonutChart(
     val total = categories.sumOf { it.bytes }.coerceAtLeast(1L).toFloat()
     val animatedProgress by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 800),
         label = "donut"
     )
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 18.dp.toPx()
+            val strokeWidth = 15.dp.toPx()
             val inset = strokeWidth / 2f + 4.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = Offset(inset, inset)
 
-            // Track ring
             drawArc(
                 color = ZXColors.SurfaceElevated,
                 startAngle = 0f,
@@ -277,20 +308,22 @@ fun StorageDonutChart(
                 text = centerValue,
                 color = ZXColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp
+                fontSize = 19.sp,
+                maxLines = 1
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = centerSubtitle,
                 color = ZXColors.TextSecondary,
-                fontSize = 11.sp
+                fontSize = 10.sp,
+                maxLines = 1
             )
         }
     }
 }
 
 @Composable
-fun UbuntuCircleBadge(size: Dp = 44.dp) {
+fun UbuntuCircleBadge(size: Dp = 40.dp) {
     Box(
         modifier = Modifier
             .size(size)
@@ -314,19 +347,13 @@ fun UbuntuCircleBadge(size: Dp = 44.dp) {
                 center = Offset(cx, cy),
                 style = Stroke(width = w * 0.11f)
             )
-            // 3 CoF nodes
             val angles = listOf(0.0, 2.094, 4.188)
             angles.forEach { a ->
-                val nx = cx + (r * kotlin.math.cos(a)).toFloat()
-                val ny = cy + (r * kotlin.math.sin(a)).toFloat()
+                val nx = cx + (r * cos(a)).toFloat()
+                val ny = cy + (r * sin(a)).toFloat()
                 drawCircle(color = ZXColors.UbuntuOrange, radius = w * 0.13f, center = Offset(nx, ny))
                 drawCircle(color = Color.White, radius = w * 0.085f, center = Offset(nx, ny))
             }
         }
     }
-}
-
-@Composable
-fun BrandHeaderSpacer(height: Dp = 10.dp) {
-    Spacer(modifier = Modifier.height(height))
 }

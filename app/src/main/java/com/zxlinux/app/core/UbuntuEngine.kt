@@ -94,7 +94,7 @@ class UbuntuEngine(
         )
 
         val sdcard = File("/sdcard")
-        if (sdcard.exists() && sdcard.canRead()) {
+        if (sdcard.exists() && sdcard.isDirectory && sdcard.listFiles() != null) {
             cmd.addAll(listOf("-b", "/sdcard:/sdcard"))
         }
 
@@ -107,6 +107,9 @@ class UbuntuEngine(
             "TERM=xterm-256color",
             "LANG=C.UTF-8",
             "LC_ALL=C.UTF-8",
+            "TMPDIR=/tmp",
+            "XDG_RUNTIME_DIR=/tmp",
+            "DISPLAY=:1",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "DEBIAN_FRONTEND=noninteractive"
         )
@@ -185,15 +188,20 @@ class UbuntuEngine(
         _terminalLines.value = emptyList()
 
         if (!canExecuteProot()) {
-            _shellRunning.value = true
-            appendLine("\u001B[1;35mZX Linux\u001B[0m — Offline Workspace Shell")
+            _shellRunning.value = false
+            appendLine("\u001B[1;35mZX Linux v2.0.0\u001B[0m — Ubuntu ARM64 Runtime")
             if (!bootstrap.isExtracted()) {
-                appendLine("\u001B[33m[Info]\u001B[0m Bundled Ubuntu rootfs not extracted yet (dev preview build).")
+                appendLine("\u001B[33m[!]\u001B[0m Ubuntu 24.04 rootfs is not extracted yet.")
+                if (bootstrap.hasBundledRootfs()) {
+                    appendLine("\u001B[36mTap 'Extract Ubuntu' below to unpack offline rootfs.\u001B[0m")
+                } else {
+                    appendLine("\u001B[31m[Error]\u001B[0m Bundled rootfs archive missing in this APK.")
+                    appendLine("\u001B[90mInstall latest ZX Linux v2.0.0 release from GitHub.\u001B[0m")
+                }
             } else if (!bootstrap.isProotAvailable()) {
-                appendLine("\u001B[33m[Info]\u001B[0m PRoot binary requires an ARM64 (arm64-v8a) device.")
+                appendLine("\u001B[31m[Error]\u001B[0m PRoot binary missing or CPU is not arm64-v8a.")
+                appendLine("\u001B[90mDetected ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}\u001B[0m")
             }
-            appendLine("\u001B[36mTip:\u001B[0m Type 'neofetch', 'ls', 'pwd', 'help', or 'zx-info'.")
-            appendLine("\u001B[1;32mzx@ubuntu\u001B[0m:\u001B[1;34m~\u001B[0m\$ ")
             return
         }
 
@@ -211,7 +219,7 @@ class UbuntuEngine(
                 activeWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
                 _shellRunning.value = true
 
-                // Print live welcome banner + neofetch immediately for awesome first impression
+                // Print live welcome banner + neofetch immediately
                 appendLine("\u001B[1;32mzx@ubuntu\u001B[0m:\u001B[1;34m~\u001B[0m\$ neofetch")
                 activeWriter?.write("neofetch\n")
                 activeWriter?.flush()
@@ -223,15 +231,23 @@ class UbuntuEngine(
                 }
 
                 val exitCode = proc.waitFor()
-                appendLine("\u001B[90m[Process exited with code $exitCode]\u001B[0m")
+                appendLine("\u001B[90m[Ubuntu session exited with code $exitCode]\u001B[0m")
             } catch (e: Exception) {
-                appendLine("\u001B[31m[Shell error] ${e.localizedMessage}\u001B[0m", isError = true)
+                appendLine("\u001B[31m[PRoot error] ${e.localizedMessage}\u001B[0m", isError = true)
             } finally {
                 _shellRunning.value = false
                 activeProcess = null
                 activeWriter = null
             }
         }
+    }
+
+    private fun looksLikeServerCommand(cmd: String): Boolean {
+        val lower = cmd.lowercase()
+        return listOf(
+            "http.server", "npm start", "npm run dev", "node ", "flask",
+            "uvicorn", "code-server", "vncserver", "zx-desktop start", "vite", "gunicorn"
+        ).any { lower.contains(it) }
     }
 
     fun sendCommand(rawCommand: String) {
@@ -254,6 +270,14 @@ class UbuntuEngine(
             return
         }
 
+        if (looksLikeServerCommand(cmd) && !ZXLinuxService.isRunning.value) {
+            try {
+                ZXLinuxService.start(context)
+                appendLine("\u001B[36m[Service]\u001B[0m Background server keep-alive activated.")
+            } catch (_: Exception) {
+            }
+        }
+
         if (canExecuteProot() && activeWriter != null && activeProcess?.isAlive == true) {
             sendRawInput("$cmd\n")
             return
@@ -262,8 +286,7 @@ class UbuntuEngine(
         if (canExecuteProot()) {
             ensureShellStarted()
             scope.launch {
-                // Retry once after session spawns
-                kotlinx.coroutines.delay(350)
+                kotlinx.coroutines.delay(450)
                 if (activeWriter != null && activeProcess?.isAlive == true) {
                     sendRawInput("$cmd\n")
                 } else {
@@ -274,10 +297,7 @@ class UbuntuEngine(
             return
         }
 
-        // Built-in safe fallback commands when running on emulator/build without bundled rootfs
-        scope.launch {
-            handleFallbackCommand(cmd)
-        }
+        appendLine("\u001B[31m[Unavailable]\u001B[0m Ubuntu ARM64 PRoot is not active yet. Tap 'Extract Ubuntu' or install v2.0.0 release.", isError = true)
     }
 
     fun sendRawInput(data: String) {
@@ -466,33 +486,6 @@ class UbuntuEngine(
             deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
             androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
         )
-    }
-
-    private fun handleFallbackCommand(cmd: String) {
-        when {
-            cmd == "neofetch" -> {
-                appendLine("\u001B[1;31m      .-/+oossssoo+/-.\u001B[0m       \u001B[1;37mOS:\u001B[0m Ubuntu 24.04 LTS (Preview)")
-                appendLine("\u001B[1;31m  `:+ssssssssssssssssss+:`\u001B[0m   \u001B[1;37mArch:\u001B[0m ${Build.SUPPORTED_ABIS.firstOrNull() ?: "aarch64"}")
-                appendLine("\u001B[1;31m-+ssssssssssssssssssyyssss+-\u001B[0m \u001B[1;37mKernel:\u001B[0m ${System.getProperty("os.version") ?: "Linux"}")
-                appendLine("\u001B[1;31m.ossssssssssssssssssdMMMNyso\u001B[0m \u001B[1;37mShell:\u001B[0m ZX Workspace Shell")
-                appendLine("\u001B[1;31m+sssssssssWdmNMMMMMMmhsssss+\u001B[0m \u001B[1;37mMode:\u001B[0m Offline Ready")
-            }
-            cmd == "pwd" -> appendLine("/home/zx")
-            cmd == "whoami" -> appendLine("zx")
-            cmd == "uname -a" -> appendLine("Linux ubuntu ${System.getProperty("os.version") ?: "6.x"} ${Build.SUPPORTED_ABIS.firstOrNull() ?: "aarch64"} GNU/Linux")
-            cmd.startsWith("ls") -> {
-                val names = bootstrap.homeDir.listFiles()?.map {
-                    if (it.isDirectory) "\u001B[1;34m${it.name}/\u001B[0m" else it.name
-                }?.sorted()?.joinToString("  ") ?: ""
-                appendLine(names)
-            }
-            cmd == "help" || cmd == "zx-info" -> {
-                appendLine("Built-in commands: neofetch, ls, pwd, whoami, uname -a, clear, zx-info")
-                appendLine("Bundle Ubuntu ARM64 via GitHub Actions CI to unlock full apt, gcc, python, node & bash.")
-            }
-            cmd.startsWith("echo ") -> appendLine(cmd.removePrefix("echo "))
-            else -> appendLine("\u001B[33m[Fallback]\u001B[0m '$cmd' needs the bundled Ubuntu ARM64 PRoot APK from GitHub Actions.")
-        }
     }
 
     companion object {
