@@ -96,6 +96,7 @@ jobs:
               assert "./usr/local/bin/cloudflared" in members or "usr/local/bin/cloudflared" in members, "Missing cloudflared in zx1.tar"
               assert "./install-zx1.sh" in members or "install-zx1.sh" in members, "Missing install-zx1.sh in zx1.tar"
               deb_count = sum(1 for m in members if m.endswith(".deb"))
+              assert deb_count >= 5, f"Expected >=5 ARM64 .deb packages in zx1.tar, got {deb_count}"
               print(f"zx1.tar verified OK! ({deb_count} ARM64 .deb packages + cloudflared)")
           PY
 

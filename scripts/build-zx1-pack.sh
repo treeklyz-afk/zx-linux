@@ -92,15 +92,21 @@ while queue and len(selected) < MAX_PKGS:
         if dep not in visited and dep not in skip and dep in packages:
             queue.append(dep)
 
+import subprocess
 print(f"Selected {len(selected)} ARM64 packages for zx1.tar:")
+ok_count = 0
 for name, rel in sorted(selected.items()):
     url = f"{base}/{rel}"
     dst = os.path.join(debs_dir, os.path.basename(rel))
-    print(f"  -> {name} ({os.path.basename(rel)})")
-    try:
-        urllib.request.urlretrieve(url, dst)
-    except Exception as e:
-        print(f"  WARN: skipped {name}: {e}")
+    res = subprocess.run(["curl", "-fsSL", "--retry", "2", "-A", "Debian APT-HTTP/1.3 (2.8.0)", url, "-o", dst])
+    if res.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 0:
+        ok_count += 1
+        print(f"  [OK] {name} ({os.path.getsize(dst)} bytes)")
+    else:
+        print(f"  WARN: skipped {name}")
+print(f"Downloaded {ok_count}/{len(selected)} ARM64 .deb packages.")
+if ok_count < 5:
+    raise SystemExit(f"Too few .deb packages downloaded ({ok_count})!")
 PY
 
 cat > "$STAGE/install-zx1.sh" <<'EOF'
