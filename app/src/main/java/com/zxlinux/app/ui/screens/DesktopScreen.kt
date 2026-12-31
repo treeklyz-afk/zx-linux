@@ -386,7 +386,7 @@ fun DesktopScreen(
                         }
 
                         // Draggable Floating Window
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = openWindow != DesktopWindowType.NONE,
                             enter = fadeIn() + scaleIn(initialScale = 0.92f),
                             exit = fadeOut() + scaleOut(targetScale = 0.92f),
@@ -720,7 +720,7 @@ fun DesktopScreen(
                         }
 
                         // Applications Popup Menu
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = showAppMenu,
                             enter = fadeIn() + scaleIn(initialScale = 0.9f),
                             exit = fadeOut() + scaleOut(targetScale = 0.9f),
