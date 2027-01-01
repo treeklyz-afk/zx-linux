@@ -71,7 +71,7 @@ object ErrorLogManager {
 
     fun formatAllAsText(): String {
         val header = buildString {
-            appendLine("=== ZX Linux v6.3.0 Error Log ===")
+            appendLine("=== ZX Linux v6.4.0 Error Log ===")
             appendLine("Time: ${dateFmt.format(Date())}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

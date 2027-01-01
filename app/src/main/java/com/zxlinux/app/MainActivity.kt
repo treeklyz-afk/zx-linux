@@ -76,6 +76,7 @@ import com.zxlinux.app.ui.screens.RealVSCodeScreen
 import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
+import com.zxlinux.app.ui.screens.AirgorahScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
 import com.zxlinux.app.ui.screens.ZXStudioScreen
 import com.zxlinux.app.ui.theme.ZXColors
@@ -281,7 +282,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v6.3.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v6.4.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -402,6 +403,12 @@ private fun ZXLinuxRoot(
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
                         )
+                        SubScreen.AIRGORAH -> AirgorahScreen(
+                            engine = app.engine,
+                            zxPackManager = app.zxPackManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
+                        )
                         SubScreen.PACK_HUB -> PackHubScreen(
                             zxPackManager = app.zxPackManager,
                             onBack = { activeSubScreen = SubScreen.NONE },
@@ -409,6 +416,7 @@ private fun ZXLinuxRoot(
                                 when (mod.id) {
                                     "vscode" -> activeSubScreen = SubScreen.REAL_VSCODE
                                     "studio" -> activeSubScreen = SubScreen.ZX_STUDIO
+                                    "airgorah" -> activeSubScreen = SubScreen.AIRGORAH
                                     else -> {
                                         activeSubScreen = SubScreen.TERMINAL
                                         app.engine.sendCommand(mod.command)
@@ -520,7 +528,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v6.3.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v6.4.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

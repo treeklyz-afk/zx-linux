@@ -12,8 +12,8 @@ android {
         applicationId = "com.zxlinux.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "6.3.0"
+        versionCode = 10
+        versionName = "6.4.0"
         resourceConfigurations += listOf("en")
 
         ndk {

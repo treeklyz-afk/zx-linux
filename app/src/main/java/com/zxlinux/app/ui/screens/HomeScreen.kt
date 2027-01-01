@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Update
@@ -365,6 +366,56 @@ fun HomeScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF8B5CF6))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Airgorah — WiFi Security Audit Dashboard (Live Android Scan + airgorah-agent v0.9.0)
+        ZXCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = Color(0xFF06B6D4).copy(alpha = 0.72f),
+            backgroundColor = Color(0xFF07161C),
+            onClick = { onNavigateSub(SubScreen.AIRGORAH) },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF06B6D4), Color(0xFF0284C7))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Radar, "Airgorah", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Airgorah • WiFi Audit", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Live AP Scan • Interfaces • Captures • v0.9.0 ARM64",
+                        color = Color(0xFF67E8F9),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    "OPEN",
+                    color = Color(0xFF041016),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF06B6D4))
                         .padding(horizontal = 9.dp, vertical = 5.dp)
                 )
             }

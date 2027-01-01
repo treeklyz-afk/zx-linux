@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Terminal
@@ -361,6 +362,9 @@ fun DesktopScreen(
                                 }
                                 DesktopShortcutIcon("ZX Studio", Icons.Rounded.RocketLaunch, Color(0xFF8B5CF6)) {
                                     onNavigateSub(SubScreen.ZX_STUDIO)
+                                }
+                                DesktopShortcutIcon("Airgorah", Icons.Rounded.Radar, Color(0xFF06B6D4)) {
+                                    onNavigateSub(SubScreen.AIRGORAH)
                                 }
                                 DesktopShortcutIcon("Monitor", Icons.Rounded.Memory, ZXColors.Red) {
                                     openDeskWindow(DesktopWindowType.SYSTEM)

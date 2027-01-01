@@ -1,0 +1,183 @@
+#!/bin/bash
+# ==============================================================================
+# zx-airgorah — ZX Linux CLI Bridge for Airgorah v0.9.0 ARM64 (MIT)
+# Upstream: https://github.com/martin-olivier/airgorah
+# Authorized security auditing ONLY on networks you own or have permission for.
+# ==============================================================================
+set -u
+
+CMD="${1:-status}"
+ARG2="${2:-}"
+
+have() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+check_root() {
+    if [ "$(id -u)" -eq 0 ] && [ -z "${PROOT_TMP_DIR:-}" ] && [ -z "${ANDROID_ROOT:-}" ]; then
+        echo "native-root"
+    elif [ -e /dev/net/tun ] && [ -r /proc/net/wireless ] 2>/dev/null; then
+        echo "limited-proc"
+    else
+        echo "no-kernel-cap"
+    fi
+}
+
+case "$CMD" in
+    version|--version|-v)
+        echo "ZX Airgorah Bridge v6.4.0 (upstream: martin-olivier/airgorah v0.9.0, MIT)"
+        if have airgorah-agent; then
+            echo "airgorah-agent: $(command -v airgorah-agent)"
+            ls -lh "$(command -v airgorah-agent)" 2>/dev/null || true
+        else
+            echo "airgorah-agent: NOT INSTALLED (update zx1.tar via Pack Hub)"
+        fi
+        ;;
+
+    deps)
+        echo "=== Airgorah ARM64 Dependency Check ==="
+        for tool in airgorah-agent iw ip macchanger crunch iwconfig aircrack-ng; do
+            if have "$tool"; then
+                echo "[OK] $tool -> $(command -v "$tool")"
+            else
+                echo "[--] $tool (missing)"
+            fi
+        done
+        echo ""
+        echo "Notes:"
+        echo "  - airgorah-agent v0.9.0 ARM64 is bundled in zx1.tar v6.4.0."
+        echo "  - Full GTK4 desktop UI is replaced by ZX Linux's native mobile dashboard."
+        ;;
+
+    status)
+        echo "=== Airgorah Environment Status ==="
+        echo "Arch: $(uname -m) | Kernel: $(uname -r)"
+        echo "UID: $(id -u) ($(id -un))"
+        if [ -r /proc/net/wireless ]; then
+            echo "Wireless proc: readable"
+        else
+            echo "Wireless proc: restricted (standard non-root Android/PRoot)"
+        fi
+        if have airgorah-agent; then
+            echo "Engine: airgorah-agent FOUND ($(command -v airgorah-agent))"
+        else
+            echo "Engine: airgorah-agent NOT INSTALLED"
+        fi
+        WIFIS=0
+        for d in /sys/class/net/*; do
+            [ -e "$d" ] || continue
+            name="$(basename "$d")"
+            if [ -d "$d/wireless" ] || [ -d "$d/phy80211" ]; then
+                echo "Monitor-capable candidate: $name"
+                WIFIS=$((WIFIS + 1))
+            fi
+        done
+        if [ "$WIFIS" -eq 0 ]; then
+            echo "802.11 phy in PRoot: none exposed (use native Android Scan tab without root,"
+            echo "  or attach a rooted monitor-mode USB WiFi adapter for airgorah-agent)."
+        fi
+        ;;
+
+    interfaces)
+        echo "=== Network Interfaces ==="
+        if have ip; then
+            ip -brief addr 2>/dev/null || ip addr 2>/dev/null || true
+        else
+            for d in /sys/class/net/*; do
+                [ -e "$d" ] || continue
+                n="$(basename "$d")"
+                st="$(cat "$d/operstate" 2>/dev/null || echo unknown)"
+                echo "  $n ($st)"
+            done
+        fi
+        echo ""
+        echo "=== Wireless Devices (iw) ==="
+        if have iw; then
+            iw dev 2>/dev/null || echo "  (no nl80211 wireless device exposed in current namespace)"
+        elif have iwconfig; then
+            iwconfig 2>/dev/null || true
+        else
+            echo "  iw not installed (install WiFi Audit Tools or update zx1.tar)"
+        fi
+        ;;
+
+    captures)
+        echo "=== Capture Files (.cap / .pcap / .pcapng / .22000) ==="
+        found=0
+        for root in /home/zx /sdcard/Download; do
+            [ -d "$root" ] || continue
+            while IFS= read -r f; do
+                sz="$(du -h "$f" 2>/dev/null | cut -f1)"
+                echo "  [$sz] $f"
+                found=1
+            done < <(find "$root" -maxdepth 4 -type f \( -name '*.cap' -o -name '*.pcap' -o -name '*.pcapng' -o -name '*.22000' -o -name '*.hccapx' \) 2>/dev/null | head -n 50)
+        done
+        [ "$found" -eq 0 ] && echo "  No capture files found yet."
+        ;;
+
+    inspect)
+        if [ -z "$ARG2" ] || [ ! -f "$ARG2" ]; then
+            echo "Usage: zx-airgorah inspect <file.cap|file.pcap>"
+            exit 1
+        fi
+        echo "=== Inspecting Capture: $ARG2 ==="
+        ls -lh "$ARG2"
+        if have file; then
+            file "$ARG2"
+        fi
+        if have aircrack-ng; then
+            aircrack-ng "$ARG2" 2>&1 | head -n 40
+        else
+            python3 - "$ARG2" <<'PY'
+import os, struct, sys
+p = sys.argv[1]
+sz = os.path.getsize(p)
+with open(p, "rb") as f:
+    hdr = f.read(24)
+if len(hdr) >= 4:
+    magic = hdr[:4].hex()
+    print(f"Size: {sz} bytes | Magic: {magic}")
+    if magic in ("d4c3b2a1", "a1b2c3d4"):
+        endian = "<" if magic == "d4c3b2a1" else ">"
+        _, maj, minv, _, _, snaplen, linktype = struct.unpack(endian + "IHHiIII", hdr)
+        print(f"PCAP v{maj}.{minv} | snaplen={snaplen} | linktype={linktype} ({'IEEE802_11_RADIOTAP' if linktype==127 else 'IEEE802_11' if linktype==105 else 'other'})")
+    elif magic == "0a0d0d0a":
+        print("Format: PCAPNG capture file")
+    else:
+        print("Format: Unknown / text hash format")
+PY
+        fi
+        ;;
+
+    agent)
+        if ! have airgorah-agent; then
+            echo "[!] airgorah-agent binary not found. Update zx1.tar via Pack Hub first."
+            exit 1
+        fi
+        echo "=== Airgorah Privileged Agent Check ==="
+        if [ "$(id -u)" -ne 0 ] || [ -n "${PROOT_TMP_DIR:-}" ]; then
+            echo "[!] Notice: running inside PRoot / non-root environment."
+            echo "    airgorah-agent requires real Linux root (CAP_NET_RAW + CAP_NET_ADMIN)"
+            echo "    and a WiFi adapter that supports monitor mode & packet injection."
+            echo "    Binary is ready at: $(command -v airgorah-agent)"
+            echo "    On a rooted device with USB WiFi adapter, run inside root shell:"
+            echo "      sudo airgorah-agent --help"
+            exit 2
+        fi
+        exec airgorah-agent "$@"
+        ;;
+
+    help|--help|-h|*)
+        cat <<EOF
+ZX Airgorah Bridge (martin-olivier/airgorah v0.9.0, MIT)
+Usage:
+  zx-airgorah status              Show environment, root & wireless phy status
+  zx-airgorah deps                Check airgorah-agent, iw, ip, macchanger, crunch
+  zx-airgorah interfaces          List network interfaces & wireless adapters
+  zx-airgorah captures            Scan /home/zx & /sdcard/Download for .cap/.pcap
+  zx-airgorah inspect <file.cap>  Inspect PCAP/PCAPNG headers (or aircrack-ng)
+  zx-airgorah agent               Check/start privileged airgorah-agent daemon
+  zx-airgorah version             Show version info
+EOF
+        ;;
+esac

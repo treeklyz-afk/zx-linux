@@ -859,6 +859,19 @@ class UbuntuEngine(
                 sizeHint = "~160 MB"
             ),
             ToolItem(
+                id = "wifi_audit",
+                name = "WiFi Audit Tools",
+                subtitle = "Airgorah deps: iw, ip, macchanger, crunch",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "iw",
+                versionCmd = "iw --version",
+                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing iw iproute2 macchanger crunch wireless-tools",
+                removeCmd = "apt-get remove -y iw macchanger crunch wireless-tools",
+                colorHex = 0xFF06B6D4,
+                shortBadge = "WF",
+                sizeHint = "~3 MB"
+            ),
+            ToolItem(
                 id = "sqlite",
                 name = "SQLite3",
                 subtitle = "Embedded SQL Database",

@@ -137,13 +137,14 @@ roots = [
     "curl", "wget", "aria2", "jq", "zip", "unzip", "nano", "vim-tiny",
     "htop", "tmux", "tree", "file", "less", "rsync", "xz-utils", "make",
     "openssh-client", "ca-certificates", "libcurl3t64-gnutls",
-    "libcurl4t64", "libexpat1", "libssl3t64"
+    "libcurl4t64", "libexpat1", "libssl3t64",
+    "iw", "iproute2", "macchanger", "crunch", "wireless-tools"
 ]
 
 selected = {}
 queue = list(roots)
 visited = set()
-MAX_PKGS = 118
+MAX_PKGS = 135
 
 def parse_deps(raw):
     out = []
@@ -188,10 +189,33 @@ PY
 echo "==> 6/6 Writing ZX Studio, automation scripts, Dark Mobile VS Code config & manifest.json..."
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-mkdir -p "$STAGE/usr/local/share/zx-studio"
+mkdir -p "$STAGE/usr/local/share/zx-studio" "$STAGE/usr/share/doc/airgorah"
 cp -f "$REPO_ROOT/scripts/studio/"* "$STAGE/usr/local/bin/"
 chmod 0755 "$STAGE/usr/local/bin/zx-studio" "$STAGE/usr/local/bin/zx-hyperframes" "$STAGE/usr/local/bin/zx-whisper" "$STAGE/usr/local/bin/zx-blender" "$STAGE/usr/local/bin/zx-workflow"
 cp -f "$REPO_ROOT/app/src/main/assets/studio/index.html" "$STAGE/usr/local/share/zx-studio/index.html"
+
+cp -f "$REPO_ROOT/scripts/airgorah/zx-airgorah" "$STAGE/usr/local/bin/zx-airgorah"
+chmod 0755 "$STAGE/usr/local/bin/zx-airgorah"
+
+echo "==> Bundling official Airgorah v0.9.0 ARM64 agent (MIT, stripped, no GTK4 bloat)..."
+AG_URL="https://github.com/martin-olivier/airgorah/releases/download/v0.9.0/airgorah_0.9.0_aarch64.deb"
+curl -fsSL --retry 3 "$AG_URL" -o "$WORK_DIR/airgorah.deb"
+mkdir -p "$WORK_DIR/airgorah_x"
+dpkg-deb -x "$WORK_DIR/airgorah.deb" "$WORK_DIR/airgorah_x"
+AG_BIN="$(find "$WORK_DIR/airgorah_x" -type f -name 'airgorah-agent' | head -n 1)"
+if [[ -z "$AG_BIN" ]]; then
+    echo "ERROR: airgorah-agent not found inside airgorah_0.9.0_aarch64.deb"
+    exit 1
+fi
+cp -f "$AG_BIN" "$STAGE/usr/local/bin/airgorah-agent"
+if command -v aarch64-linux-gnu-strip >/dev/null 2>&1; then
+    aarch64-linux-gnu-strip --strip-unneeded "$STAGE/usr/local/bin/airgorah-agent" || true
+fi
+chmod 0755 "$STAGE/usr/local/bin/airgorah-agent"
+cp -f "$WORK_DIR/airgorah_x/LICENSE" "$STAGE/usr/share/doc/airgorah/LICENSE" 2>/dev/null || true
+cp -f "$WORK_DIR/airgorah_x/README.md" "$STAGE/usr/share/doc/airgorah/README.md" 2>/dev/null || true
+ls -lh "$STAGE/usr/local/bin/airgorah-agent" "$STAGE/usr/local/bin/zx-airgorah"
+rm -rf "$WORK_DIR/airgorah.deb" "$WORK_DIR/airgorah_x"
 
 cat > "$STAGE/usr/local/bin/code-server" <<'EOF'
 #!/bin/bash
@@ -266,8 +290,8 @@ chmod 0755 "$STAGE/usr/local/bin/zx-apk-build"
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.3.0) ==="
-chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/yt-dlp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-studio /usr/local/bin/zx-hyperframes /usr/local/bin/zx-whisper /usr/local/bin/zx-blender /usr/local/bin/zx-workflow /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
+echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.4.0) ==="
+chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/yt-dlp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-studio /usr/local/bin/zx-hyperframes /usr/local/bin/zx-whisper /usr/local/bin/zx-blender /usr/local/bin/zx-workflow /usr/local/bin/airgorah-agent /usr/local/bin/zx-airgorah /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/bin/code-server 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/lib/node 2>/dev/null || true
 dpkg --configure -a 2>/dev/null || true
@@ -332,12 +356,12 @@ if [ -f /var/cache/zx1/manifest.json ]; then
     cp -f /var/cache/zx1/manifest.json /etc/zx1_manifest.json
 fi
 
-for c in code-server gh cloudflared yt-dlp ffmpeg aria2c zx-studio zx-hyperframes zx-whisper zx-workflow python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
+for c in code-server gh cloudflared yt-dlp ffmpeg aria2c airgorah-agent zx-airgorah iw ip macchanger crunch zx-studio zx-hyperframes zx-whisper zx-workflow python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
     command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
 done
-echo "zx1=v6.3.0" > /etc/zx1_installed
+echo "zx1=v6.4.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar v6.3.0 installed, ZX Studio/HyperFrames/Whisper ready & temp cache cleaned! ==="
+echo "=== zx1.tar v6.4.0 installed, Airgorah/ZX Studio/HyperFrames/Whisper ready & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
@@ -347,12 +371,19 @@ echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 cat > "$STAGE/manifest.json" <<EOF
 {
   "pack": "zx1",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "arch": "arm64",
   "ubuntu": "24.04",
   "unpacked_mb": ${UNPACKED_MB},
   "built": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
   "modules": [
+    {
+      "id": "airgorah",
+      "name": "Airgorah WiFi Audit (v0.9.0)",
+      "description": "Native live WiFi scanner, security report & stripped airgorah-agent ARM64",
+      "command": "zx-airgorah status",
+      "category": "Security"
+    },
     {
       "id": "studio",
       "name": "ZX Studio (3D Cartoon Video)",
@@ -419,8 +450,8 @@ cat > "$STAGE/manifest.json" <<EOF
     {
       "id": "termux_check",
       "name": "Termux-Compat Toolkit",
-      "description": "Verify yt-dlp, ffmpeg, aria2c, curl, wget, jq, zip, nano, ssh, htop, tmux",
-      "command": "for c in zx-studio zx-hyperframes zx-whisper zx-workflow yt-dlp ffmpeg aria2c python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
+      "description": "Verify airgorah-agent, iw, yt-dlp, ffmpeg, aria2c, curl, wget, jq, nano, ssh, htop",
+      "command": "for c in airgorah-agent zx-airgorah iw ip macchanger crunch zx-studio zx-hyperframes zx-whisper zx-workflow yt-dlp ffmpeg aria2c python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
       "category": "System"
     }
   ]
@@ -429,15 +460,15 @@ EOF
 
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
-version=6.3.0
+version=6.4.0
 arch=arm64
 ubuntu=24.04
 unpacked_mb=${UNPACKED_MB}
-tools=zx-studio,zx-hyperframes,zx-whisper,zx-blender,zx-workflow,code-server,yt-dlp,ffmpeg,ffprobe,aria2c,gh,cloudflared,python3,pip3,python3-pil,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
+tools=airgorah-agent,zx-airgorah,iw,iproute2,macchanger,crunch,wireless-tools,zx-studio,zx-hyperframes,zx-whisper,zx-blender,zx-workflow,code-server,yt-dlp,ffmpeg,ffprobe,aria2c,gh,cloudflared,python3,pip3,python3-pil,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
 built=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 EOF
 
 echo "==> Compressing $OUT_PATH with XZ (-5 -T0) for max ratio & fast download..."
 XZ_OPT="-5 -T0" tar -cJf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar v6.3.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
+echo "==> zx1.tar v6.4.0 built! (Unpacked: ~${UNPACKED_MB} MB)"

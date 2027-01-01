@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v6.3.0 APK + zx1.tar (ZX Studio, HyperFrames, Whisper & Blender)
+    name: Build v6.4.0 APK + zx1.tar (Airgorah WiFi Audit, ZX Studio & VS Code)
     runs-on: ubuntu-latest
 
     steps:
@@ -45,10 +45,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Install native bundling tools (patchelf, xz-utils, jq)
+      - name: Install native bundling tools (patchelf, binutils-aarch64, xz-utils, jq)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils
+          sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils binutils-aarch64-linux-gnu
 
       - name: Download & bundle ZX Linux ARM64 Core + PRoot
         env:
@@ -60,7 +60,7 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Build zx1.tar v6.3.0 Hot-Update Mega Pack (VS Code + Studio + yt-dlp + ffmpeg + gh)
+      - name: Build zx1.tar v6.4.0 Hot-Update Mega Pack (Airgorah + Studio + VS Code + yt-dlp + ffmpeg)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,14 +70,15 @@ jobs:
       - name: Inspect & verify built APK & zx1.tar
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v6.3.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v6.4.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import zipfile, gzip, io, json, tarfile
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v6.3.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v6.4.0.apk") as z:
               names_apk = set(z.namelist())
               assert "assets/studio/index.html" in names_apk, "Missing ZX Studio UI inside APK!"
               assert "assets/studio/zx-studio" in names_apk, "Missing zx-studio backend inside APK!"
+              assert "assets/airgorah/zx-airgorah" in names_apk, "Missing zx-airgorah CLI inside APK!"
               data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
               magic = data[:2].hex()
               print("Rootfs Size:", len(data), "bytes | Magic:", magic)
@@ -108,17 +109,19 @@ jobs:
               has_hf = any("usr/local/bin/zx-hyperframes" in m for m in members)
               has_wh = any("usr/local/bin/zx-whisper" in m for m in members)
               has_wf = any("usr/local/bin/zx-workflow" in m for m in members)
+              has_ag_bin = any("usr/local/bin/airgorah-agent" in m for m in members)
+              has_ag_cli = any("usr/local/bin/zx-airgorah" in m for m in members)
               has_inst = any("install-zx1.sh" in m for m in members)
               deb_count = sum(1 for m in members if m.endswith(".deb"))
-              assert has_cs and has_cf and has_yt and has_st and has_hf and has_wh and has_wf and has_inst, "Missing required tool inside zx1.tar!"
+              assert has_cs and has_cf and has_yt and has_st and has_hf and has_wh and has_wf and has_ag_bin and has_ag_cli and has_inst, "Missing required tool inside zx1.tar!"
               assert deb_count >= 20, f"Expected >=20 ARM64 .deb packages, got {deb_count}"
 
               mj_name = "./manifest.json" if "./manifest.json" in members else ("manifest.json" if "manifest.json" in members else None)
               assert mj_name is not None, "Missing hot-update manifest.json in zx1.tar!"
               mj = json.loads(zx.extractfile(mj_name).read().decode("utf-8"))
-              assert isinstance(mj.get("modules"), list) and len(mj["modules"]) >= 8, "Invalid manifest.json modules!"
+              assert isinstance(mj.get("modules"), list) and len(mj["modules"]) >= 11, f"Expected >=11 modules, got {len(mj.get('modules', []))}"
               print(f"manifest.json OK! version={mj.get('version')} unpacked_mb={mj.get('unpacked_mb')} modules={len(mj['modules'])}")
-              print(f"zx1.tar v6.3.0 verified OK! code-server={has_cs} gh={has_gh} cloudflared={has_cf} yt-dlp={has_yt} ffmpeg={has_ff} studio={has_st} hf={has_hf} whisper={has_wh} wf={has_wf} debs={deb_count}")
+              print(f"zx1.tar v6.4.0 verified OK! airgorah-agent={has_ag_bin} zx-airgorah={has_ag_cli} code-server={has_cs} gh={has_gh} cloudflared={has_cf} yt-dlp={has_yt} ffmpeg={has_ff} studio={has_st} hf={has_hf} whisper={has_wh} wf={has_wf} debs={deb_count}")
               manifest = zx.extractfile("./manifest.txt") if "./manifest.txt" in members else zx.extractfile("manifest.txt")
               if manifest:
                   print(manifest.read().decode("utf-8", errors="ignore"))
@@ -127,9 +130,9 @@ jobs:
       - name: Upload APK & zx1.tar Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v6.3.0-Bundle
+          name: ZX-Linux-v6.4.0-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v6.3.0.apk
+            dist/ZX-Linux-ARM64-v6.4.0.apk
             dist/zx1.tar
           retention-days: 30
 
@@ -137,21 +140,24 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.3.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v6.3.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.4.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v6.4.0 (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v6.3.0 — ZX Studio (3D Cartoon Video Studio) Edition
+            ## ZX Linux v6.4.0 — Airgorah WiFi Audit Dashboard Edition
 
             ### Assets
-            - **`ZX-Linux-ARM64-v6.3.0.apk`** — Compact APK (~47 MB) with **offline ZX Studio Localhost Dashboard**, embedded ZX Linux ARM64 Core, PRoot, and `ZXDocumentsProvider`.
-            - **`zx1.tar`** — Hot-updateable XZ-compressed ARM64 Mega-Pack (`Real VS Code`, `ZX Studio Backend`, **`HyperFrames`**, **`Whisper`**, **`FFmpeg`**, **`yt-dlp`**, `aria2`, `gh`, `cloudflared`, `python3-pil`, `110+ DEBs`).
+            - **`ZX-Linux-ARM64-v6.4.0.apk`** — Compact APK (~47 MB) with native **Airgorah WiFi Audit Dashboard**, **offline ZX Studio Localhost GUI**, embedded ZX Linux ARM64 Core, PRoot, and `ZXDocumentsProvider`.
+            - **`zx1.tar`** — Hot-updateable XZ-compressed ARM64 Mega-Pack (stripped **`airgorah-agent` v0.9.0 ARM64**, `iw`, `iproute2`, `macchanger`, `crunch`, `wireless-tools`, `Real VS Code`, `ZX Studio`, `HyperFrames`, `Whisper`, `FFmpeg`, `yt-dlp`, `aria2`, `gh`, `cloudflared`).
 
             ### Highlights
-            - **ZX Studio — Mobile-Friendly Responsive Localhost GUI (`http://127.0.0.1:8550`)** — Inspired by your 3D Cartoon Video Studio mockup! Live animated preview, 4-track Timeline, Project Settings (`1080p/720p/480p`, `16:9`/`9:16`/`1:1`, `FPS`), Quick Tools (`Import .glb/.obj`, `Add Background`, `Whisper Captions`, `Save`), and **`Start Rendering →`** workflow!
-            - **Real Offline Engines**: `zx-hyperframes` (Pillow + FFmpeg MP4 scene renderer), `zx-whisper` (SRT captions + FFmpeg burn), `zx-workflow` (end-to-end automation exporting to `/home/zx/Downloads` & `/sdcard/Download/ZXStudio`), and `zx-blender` (1-tap ARM64 Blender 4.0 wrapper + Toolchain card).
-            - **Blender Size Smart Choice**: Official Blender + 364 deps is ~248.5 MB download / ~877.5 MB installed, so keeping Blender as a **1-tap install in Toolchain / `zx-blender install`** keeps the APK ultra-light (~47 MB) while everything else runs offline out of the box!
+            - **Native Airgorah Dashboard (`AirgorahScreen`)** — OLED dark mobile dashboard inspired by open-source [`martin-olivier/airgorah`](https://github.com/martin-olivier/airgorah) (MIT License):
+              - **Live WiFi Scan (No Root Needed)** via Android `WifiManager`: SSID, BSSID, Security badge (`WPA3`/`WPA2`/`WPA`/`WEP`/`OPEN`), Channel, Band (`2.4/5 GHz`), Width, RSSI dBm meter, distance estimate, search & filters, AP detail sheet.
+              - **Interfaces & Engine Check**: Real network interfaces, `iw`/`ip`/`macchanger`/`crunch`/`airgorah-agent` dependency check, and root/monitor-mode probe.
+              - **Captures & Security Report**: Scans `.cap`/`.pcap`/`.pcapng`/`.22000` files, built-in `zx-airgorah` console, 2.4 GHz channel congestion chart, and 1-tap JSON report export to `/home/zx/Downloads` & `/sdcard/Download/ZXAirgorah/`.
+            - **Upstream `airgorah-agent` v0.9.0 ARM64 (MIT)**: Extracted and stripped cleanly (zero GTK4/X11 bloat!). Ready for rooted devices with monitor-mode USB WiFi adapters.
+            - **Authorized Use Only**: Built strictly for auditing WiFi networks you own or have permission to test.
           files: |
-            dist/ZX-Linux-ARM64-v6.3.0.apk
+            dist/ZX-Linux-ARM64-v6.4.0.apk
             dist/zx1.tar
           generate_release_notes: false

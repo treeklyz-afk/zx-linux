@@ -500,6 +500,14 @@ class UbuntuBootstrap(private val context: Context) {
                 } catch (_: Exception) {
                 }
             }
+            try {
+                val agDst = File(rootfsDir, "usr/local/bin/zx-airgorah")
+                context.assets.open("airgorah/zx-airgorah").use { inp ->
+                    agDst.outputStream().use { out -> inp.copyTo(out) }
+                }
+                makeExecutable(agDst)
+            } catch (_: Exception) {
+            }
         } catch (_: Exception) {
         }
     }
