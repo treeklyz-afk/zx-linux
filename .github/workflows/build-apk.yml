@@ -61,6 +61,8 @@ jobs:
         run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Build zx1.tar v5.0.0 Mega Pack (Real VS Code + gh + CF + 85 DEBs)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
           bash scripts/build-zx1-pack.sh dist/zx1.tar

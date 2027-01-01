@@ -26,19 +26,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
+AUTH_HEADER=()
+if [[ -n "${GH_TOKEN:-}" ]]; then
+    AUTH_HEADER=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json")
+fi
+
 echo "==> 1/5 Downloading official code-server (Real VS Code ARM64)..."
-CS_URL="$(curl -fsSL https://api.github.com/repos/coder/code-server/releases/latest \
-    | jq -r '.assets[] | select(.name | test("linux-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
+CS_URL="$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/coder/code-server/releases/latest 2>/dev/null \
+    | jq -r '.assets[] | select(.name | test("linux-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1 || true)"
 if [[ -z "$CS_URL" || "$CS_URL" == "null" ]]; then
-    echo "ERROR: Could not resolve latest code-server ARM64 release URL" >&2
-    exit 1
+    CS_URL="https://github.com/coder/code-server/releases/download/v4.151.0/code-server-4.151.0-linux-arm64.tar.gz"
 fi
 echo "    $CS_URL"
 curl -fsSL --retry 3 "$CS_URL" -o "$WORK_DIR/code-server.tar.gz"
 tar -xzf "$WORK_DIR/code-server.tar.gz" -C "$WORK_DIR"
 CS_DIR="$(find "$WORK_DIR" -maxdepth 1 -type d -name 'code-server-*-linux-arm64' | head -n 1)"
 mv "$CS_DIR" "$STAGE/usr/local/lib/code-server"
-# Trim non-essential locales/sourcemaps/docs inside code-server so download stays compact while keeping 100% functionality
+# Trim non-essential sourcemaps so download stays compact while keeping 100% functionality
 find "$STAGE/usr/local/lib/code-server" -type f -name '*.map' -delete 2>/dev/null || true
 chmod 0755 "$STAGE/usr/local/lib/code-server/bin/code-server"
 rm -f "$WORK_DIR/code-server.tar.gz"
@@ -49,19 +53,20 @@ curl -fsSL --retry 3 "https://github.com/cloudflare/cloudflared/releases/latest/
 chmod 0755 "$STAGE/usr/local/bin/cloudflared"
 
 echo "==> 3/5 Downloading official GitHub CLI (gh ARM64)..."
-GH_URL="$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest \
-    | jq -r '.assets[] | select(.name | test("linux_arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
-if [[ -n "$GH_URL" && "$GH_URL" != "null" ]]; then
-    echo "    $GH_URL"
-    curl -fsSL --retry 3 "$GH_URL" -o "$WORK_DIR/gh.tar.gz"
-    tar -xzf "$WORK_DIR/gh.tar.gz" -C "$WORK_DIR"
-    GH_BIN="$(find "$WORK_DIR" -type f -path '*/bin/gh' | head -n 1)"
-    if [[ -n "$GH_BIN" ]]; then
-        cp -f "$GH_BIN" "$STAGE/usr/local/bin/gh"
-        chmod 0755 "$STAGE/usr/local/bin/gh"
-    fi
-    rm -f "$WORK_DIR/gh.tar.gz"
+GH_URL="$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/cli/cli/releases/latest 2>/dev/null \
+    | jq -r '.assets[] | select(.name | test("linux_arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1 || true)"
+if [[ -z "$GH_URL" || "$GH_URL" == "null" ]]; then
+    GH_URL="https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.tar.gz"
 fi
+echo "    $GH_URL"
+curl -fsSL --retry 3 "$GH_URL" -o "$WORK_DIR/gh.tar.gz"
+tar -xzf "$WORK_DIR/gh.tar.gz" -C "$WORK_DIR"
+GH_BIN="$(find "$WORK_DIR" -type f -path '*/bin/gh' | head -n 1)"
+if [[ -n "$GH_BIN" ]]; then
+    cp -f "$GH_BIN" "$STAGE/usr/local/bin/gh"
+    chmod 0755 "$STAGE/usr/local/bin/gh"
+fi
+rm -f "$WORK_DIR/gh.tar.gz"
 
 echo "==> 4/5 Downloading Ubuntu 24.04 ARM64 Termux-equivalent .deb packages..."
 PORTS_BASE="http://ports.ubuntu.com/ubuntu-ports"
