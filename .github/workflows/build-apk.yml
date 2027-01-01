@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v6.1.0 APK + zx1.tar (ZX Linux Material & Termux++)
+    name: Build v6.2.0 APK + zx1.tar (yt-dlp, ffmpeg, Storage & Termux++)
     runs-on: ubuntu-latest
 
     steps:
@@ -60,7 +60,7 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Build zx1.tar v6.1.0 Hot-Update Mega Pack (Real VS Code + gh + CF + 85 DEBs)
+      - name: Build zx1.tar v6.2.0 Hot-Update Mega Pack (VS Code + yt-dlp + ffmpeg + gh + CF)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,11 +70,11 @@ jobs:
       - name: Inspect & verify built APK & zx1.tar
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v6.1.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v6.2.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import zipfile, gzip, io, json, tarfile
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v6.1.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v6.2.0.apk") as z:
               data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
               magic = data[:2].hex()
               print("Rootfs Size:", len(data), "bytes | Magic:", magic)
@@ -99,19 +99,22 @@ jobs:
               has_cs = any("code-server/bin/code-server" in m for m in members)
               has_cf = any("usr/local/bin/cloudflared" in m for m in members)
               has_gh = any("usr/local/bin/gh" in m for m in members)
+              has_yt = any("usr/local/bin/yt-dlp" in m for m in members)
+              has_ff = any("usr/local/bin/ffmpeg" in m for m in members)
               has_inst = any("install-zx1.sh" in m for m in members)
               deb_count = sum(1 for m in members if m.endswith(".deb"))
               assert has_cs, "Missing Real VS Code (code-server) in zx1.tar!"
               assert has_cf, "Missing cloudflared in zx1.tar!"
+              assert has_yt, "Missing yt-dlp in zx1.tar!"
               assert has_inst, "Missing install-zx1.sh in zx1.tar!"
               assert deb_count >= 20, f"Expected >=20 ARM64 .deb packages, got {deb_count}"
 
               mj_name = "./manifest.json" if "./manifest.json" in members else ("manifest.json" if "manifest.json" in members else None)
               assert mj_name is not None, "Missing hot-update manifest.json in zx1.tar!"
               mj = json.loads(zx.extractfile(mj_name).read().decode("utf-8"))
-              assert isinstance(mj.get("modules"), list) and len(mj["modules"]) >= 5, "Invalid manifest.json modules!"
+              assert isinstance(mj.get("modules"), list) and len(mj["modules"]) >= 6, "Invalid manifest.json modules!"
               print(f"manifest.json OK! version={mj.get('version')} unpacked_mb={mj.get('unpacked_mb')} modules={len(mj['modules'])}")
-              print(f"zx1.tar v6.1.0 verified OK! code-server={has_cs} gh={has_gh} cloudflared={has_cf} debs={deb_count}")
+              print(f"zx1.tar v6.2.0 verified OK! code-server={has_cs} gh={has_gh} cloudflared={has_cf} yt-dlp={has_yt} ffmpeg={has_ff} debs={deb_count}")
               manifest = zx.extractfile("./manifest.txt") if "./manifest.txt" in members else zx.extractfile("manifest.txt")
               if manifest:
                   print(manifest.read().decode("utf-8", errors="ignore"))
@@ -120,9 +123,9 @@ jobs:
       - name: Upload APK & zx1.tar Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v6.1.0-Bundle
+          name: ZX-Linux-v6.2.0-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v6.1.0.apk
+            dist/ZX-Linux-ARM64-v6.2.0.apk
             dist/zx1.tar
           retention-days: 30
 
@@ -130,22 +133,22 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.1.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v6.1.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.2.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v6.2.0 (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v6.1.0 — Material Edge-to-Edge & Termux++ Edition
+            ## ZX Linux v6.2.0 — yt-dlp, ffmpeg, Android Storage & Termux++ Edition
 
             ### Assets
-            - **`ZX-Linux-ARM64-v6.1.0.apk`** — Compact APK (~47 MB) with embedded ZX Linux ARM64 Core + PRoot.
-            - **`zx1.tar`** — Hot-updateable XZ-compressed ARM64 Mega-Pack (`Real VS Code`, `gh`, `cloudflared`, `85 DEBs`, `manifest.json`).
+            - **`ZX-Linux-ARM64-v6.2.0.apk`** — Compact APK (~47 MB) with embedded ZX Linux ARM64 Core + PRoot + `ZXDocumentsProvider`.
+            - **`zx1.tar`** — Hot-updateable XZ-compressed ARM64 Mega-Pack (`Real VS Code`, **`yt-dlp`**, **`ffmpeg`/`ffprobe`**, `gh`, `cloudflared`, `aria2`, `python3-pip/requests`, `100+ DEBs`, `manifest.json`).
 
-            ### Bug Fixes & Upgrades
-            - **Fixed accidental Uninstall / Reinstall bug** — Tapping an installed dependency in Toolchain or `zx1.tar` in Pack Hub now cleanly says **Already Installed**! Safe uninstall moved exclusively to **File Manager → PKGs** with confirmation dialog.
-            - **True Full-Screen Edge-to-Edge Layout** — Removed double top status-bar gap on sub-screens (`Pack Hub`, `Deploy Hub`, `Terminal`, `File Manager`, `Toolchain`, `VS Code`).
-            - **100% ZX Linux Branding** — Replaced user-facing `Ubuntu` text and swirl emblem across Home, Terminal, Desktop, Settings, Onboarding, Storage & `neofetch` with **ZX Linux**.
-            - **Supercharged Termux++ Terminal** — Upgraded `pkg` (`install`, `pip`, `npm`, `dl`, `clone`, `fix`, `clean`, `search`, `list-installed`) + `zx-get` resume downloader + extra Termux aliases + added **FFmpeg, Go, PHP CLI, SQLite3** in Toolchain!
+            ### Highlights
+            - **`yt-dlp` + `ffmpeg` + `aria2c` Pre-Bundled in `zx1.tar`** — Deploy Python video/audio download bots & scripts out of the box (`zx-video <url> [mp3]`, `zx-bg-dl <url>`).
+            - **Case-Insensitive `PKG install python`** — Works whether typed `PKG`, `Pkg`, `pkg`, `Python`, `PIP`, or `APT`!
+            - **Android Shared Storage + System Picker (`ZXDocumentsProvider`)** — **ZX Linux** now appears inside Android's **"Open from"** picker (like AIDE+ Pro & Termux!), plus **File Manager → Phone** (`/sdcard` with All Files Access prompt) and `termux-setup-storage`!
+            - **Hardened Toolchain & Live Background Download Notifications** — Auto-repairs locks/DNS, retries with `--fix-missing`, adds **`yt-dlp`** & **`aria2c`**, and shows real progress notifications in Android shade!
           files: |
-            dist/ZX-Linux-ARM64-v6.1.0.apk
+            dist/ZX-Linux-ARM64-v6.2.0.apk
             dist/zx1.tar
           generate_release_notes: false

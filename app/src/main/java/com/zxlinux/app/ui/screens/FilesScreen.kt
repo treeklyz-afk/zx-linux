@@ -271,6 +271,60 @@ fun FilesScreen(
             }
         }
 
+        // Termux-style Quick Storage Switcher (Home | Phone Storage | Downloads | Projects)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val openPhoneStorage = {
+                if (fileRepo.hasAllFilesPermission()) {
+                    currentPath = "/sdcard"
+                } else {
+                    try {
+                        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            )
+                        } else {
+                            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = android.net.Uri.parse("package:${context.packageName}")
+                            }
+                        }
+                        Toast.makeText(context, "Allow All Files Access for Phone Storage (/sdcard)", Toast.LENGTH_LONG).show()
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        currentPath = "/sdcard"
+                    }
+                }
+            }
+            listOf(
+                Triple("Home", currentPath.startsWith("/home/zx") && !currentPath.startsWith("/home/zx/Downloads") && !currentPath.startsWith("/home/zx/Projects"), { currentPath = "/home/zx" }),
+                Triple("Phone", currentPath.startsWith("/sdcard"), openPhoneStorage),
+                Triple("Downloads", currentPath.startsWith("/home/zx/Downloads"), { currentPath = "/home/zx/Downloads" }),
+                Triple("Projects", currentPath.startsWith("/home/zx/Projects"), { currentPath = "/home/zx/Projects" })
+            ).forEach { (label, active, onTap) ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (active) ZXColors.Primary.copy(alpha = 0.22f) else ZXColors.Surface,
+                    border = BorderStroke(1.dp, if (active) ZXColors.Primary else ZXColors.CardBorder),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable(onClick = onTap)
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            color = if (active) ZXColors.PrimaryLight else ZXColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
         // File List
         LazyColumn(
             modifier = Modifier

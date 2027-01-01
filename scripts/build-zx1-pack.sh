@@ -53,7 +53,7 @@ curl -fsSL --retry 3 "https://github.com/cloudflare/cloudflared/releases/latest/
     -o "$STAGE/usr/local/bin/cloudflared"
 chmod 0755 "$STAGE/usr/local/bin/cloudflared"
 
-echo "==> 3/5 Downloading official GitHub CLI (gh ARM64)..."
+echo "==> 3/6 Downloading official GitHub CLI (gh ARM64)..."
 GH_URL="$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/cli/cli/releases/latest 2>/dev/null \
     | jq -r '.assets[] | select(.name | test("linux_arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1 || true)"
 if [[ -z "$GH_URL" || "$GH_URL" == "null" ]]; then
@@ -69,7 +69,36 @@ if [[ -n "$GH_BIN" ]]; then
 fi
 rm -f "$WORK_DIR/gh.tar.gz"
 
-echo "==> 4/5 Downloading Ubuntu 24.04 ARM64 Termux-equivalent .deb packages..."
+echo "==> 4/6 Downloading official yt-dlp + static ARM64 ffmpeg/ffprobe..."
+curl -fsSL --retry 4 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" \
+    -o "$STAGE/usr/local/bin/yt-dlp"
+chmod 0755 "$STAGE/usr/local/bin/yt-dlp"
+
+FF_URL="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz"
+if curl -fsSL --retry 3 --max-time 90 "$FF_URL" -o "$WORK_DIR/ffmpeg.tar.xz" 2>/dev/null; then
+    tar -xJf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
+    FF_BIN="$(find "$WORK_DIR" -type f -name 'ffmpeg' | head -n 1)"
+    FP_BIN="$(find "$WORK_DIR" -type f -name 'ffprobe' | head -n 1)"
+    if [[ -n "$FF_BIN" ]]; then cp -f "$FF_BIN" "$STAGE/usr/local/bin/ffmpeg" && chmod 0755 "$STAGE/usr/local/bin/ffmpeg"; fi
+    if [[ -n "$FP_BIN" ]]; then cp -f "$FP_BIN" "$STAGE/usr/local/bin/ffprobe" && chmod 0755 "$STAGE/usr/local/bin/ffprobe"; fi
+    rm -f "$WORK_DIR/ffmpeg.tar.xz"
+else
+    echo "    WARN: johnvansickle unreachable, trying BtbN GitHub ffmpeg-arm64..."
+    FF_GH="$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest 2>/dev/null \
+        | jq -r '.assets[] | select(.name | test("linuxarm64-gpl\\.tar\\.xz$")) | .browser_download_url' | head -n 1 || true)"
+    if [[ -n "$FF_GH" && "$FF_GH" != "null" ]]; then
+        curl -fsSL --retry 3 "$FF_GH" -o "$WORK_DIR/ffmpeg.tar.xz"
+        tar -xJf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
+        FF_BIN="$(find "$WORK_DIR" -type f -path '*/bin/ffmpeg' | head -n 1)"
+        FP_BIN="$(find "$WORK_DIR" -type f -path '*/bin/ffprobe' | head -n 1)"
+        if [[ -n "$FF_BIN" ]]; then cp -f "$FF_BIN" "$STAGE/usr/local/bin/ffmpeg" && chmod 0755 "$STAGE/usr/local/bin/ffmpeg"; fi
+        if [[ -n "$FP_BIN" ]]; then cp -f "$FP_BIN" "$STAGE/usr/local/bin/ffprobe" && chmod 0755 "$STAGE/usr/local/bin/ffprobe"; fi
+        rm -f "$WORK_DIR/ffmpeg.tar.xz"
+    fi
+fi
+ls -lh "$STAGE/usr/local/bin/yt-dlp" "$STAGE/usr/local/bin/ffmpeg" 2>/dev/null || true
+
+echo "==> 5/6 Downloading Ubuntu 24.04 ARM64 Termux-equivalent .deb packages..."
 PORTS_BASE="http://ports.ubuntu.com/ubuntu-ports"
 curl -fsSL -A "Debian APT-HTTP/1.3 (2.8.0)" "$PORTS_BASE/dists/noble/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-main.gz"
 curl -fsSL -A "Debian APT-HTTP/1.3 (2.8.0)" "$PORTS_BASE/dists/noble-updates/main/binary-arm64/Packages.gz" -o "$WORK_DIR/Packages-upd.gz"
@@ -103,9 +132,9 @@ skip = {
     "perl", "perl-modules-5.38"
 }
 roots = [
-    "python3", "python3-minimal", "libpython3-stdlib",
+    "python3", "python3-minimal", "libpython3-stdlib", "python3-pip", "python3-requests", "python3-urllib3", "python3-certifi",
     "git", "git-man", "liberror-perl",
-    "curl", "wget", "jq", "zip", "unzip", "nano", "vim-tiny",
+    "curl", "wget", "aria2", "jq", "zip", "unzip", "nano", "vim-tiny",
     "htop", "tmux", "tree", "file", "less", "rsync", "xz-utils", "make",
     "openssh-client", "ca-certificates", "libcurl3t64-gnutls",
     "libcurl4t64", "libexpat1", "libssl3t64"
@@ -114,7 +143,7 @@ roots = [
 selected = {}
 queue = list(roots)
 visited = set()
-MAX_PKGS = 85
+MAX_PKGS = 110
 
 def parse_deps(raw):
     out = []
@@ -156,7 +185,7 @@ if ok_count < 20:
     raise SystemExit(f"Too few .deb packages downloaded ({ok_count})!")
 PY
 
-echo "==> 5/5 Writing ZX automation scripts, Dark Mobile VS Code config & manifest.json..."
+echo "==> 6/6 Writing ZX automation scripts, Dark Mobile VS Code config & manifest.json..."
 
 cat > "$STAGE/usr/local/bin/code-server" <<'EOF'
 #!/bin/bash
@@ -222,7 +251,7 @@ elif command -v gradle >/dev/null 2>&1 && [ -f "build.gradle" -o -f "build.gradl
     gradle assembleDebug
 else
     echo "No Gradle project found. Install Android Build Kit from Toolchain Manager:"
-    echo "  pkg install openjdk-21-jdk aapt apksigner gradle zipalign"
+    echo "  pkg install android"
     exit 1
 fi
 EOF
@@ -231,8 +260,8 @@ chmod 0755 "$STAGE/usr/local/bin/zx-apk-build"
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.1.0) ==="
-chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
+echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.2.0) ==="
+chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/yt-dlp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/bin/code-server 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/lib/node 2>/dev/null || true
 dpkg --configure -a 2>/dev/null || true
@@ -297,12 +326,12 @@ if [ -f /var/cache/zx1/manifest.json ]; then
     cp -f /var/cache/zx1/manifest.json /etc/zx1_manifest.json
 fi
 
-for c in code-server gh cloudflared python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
+for c in code-server gh cloudflared yt-dlp ffmpeg aria2c python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
     command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
 done
-echo "zx1=v6.1.0" > /etc/zx1_installed
+echo "zx1=v6.2.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar v6.1.0 installed, Dark Mobile VS Code seeded & temp cache cleaned! ==="
+echo "=== zx1.tar v6.2.0 installed, yt-dlp/ffmpeg ready & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
@@ -312,7 +341,7 @@ echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 cat > "$STAGE/manifest.json" <<EOF
 {
   "pack": "zx1",
-  "version": "6.1.0",
+  "version": "6.2.0",
   "arch": "arm64",
   "ubuntu": "24.04",
   "unpacked_mb": ${UNPACKED_MB},
@@ -326,10 +355,17 @@ cat > "$STAGE/manifest.json" <<EOF
       "category": "IDE"
     },
     {
+      "id": "video",
+      "name": "Video Downloader (yt-dlp + ffmpeg)",
+      "description": "YouTube, IG, TikTok, MP3/MP4 + aria2c multi-thread downloads",
+      "command": "yt-dlp --version && ffmpeg -version | head -n 1 && command -v aria2c",
+      "category": "Media"
+    },
+    {
       "id": "python",
-      "name": "Python 3.12 Runtime",
-      "description": "Run scripts, APIs, automation & Telegram polling bots",
-      "command": "python3 --version && which python3",
+      "name": "Python 3.12 + pip + requests",
+      "description": "Run scripts, video bots, APIs & Telegram polling bots",
+      "command": "python3 --version && pip3 --version",
       "category": "Runtime"
     },
     {
@@ -349,7 +385,7 @@ cat > "$STAGE/manifest.json" <<EOF
     {
       "id": "apk_build",
       "name": "Android APK Builder",
-      "description": "Compile Android Gradle projects directly inside Ubuntu",
+      "description": "Compile Android Gradle projects directly inside ZX Linux",
       "command": "zx-apk-build /home/zx/Projects/MyAndroidApp",
       "category": "Build"
     },
@@ -363,8 +399,8 @@ cat > "$STAGE/manifest.json" <<EOF
     {
       "id": "termux_check",
       "name": "Termux-Compat Toolkit",
-      "description": "Verify curl, wget, jq, zip, nano, vim, ssh, htop, tmux, rsync, make",
-      "command": "for c in python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
+      "description": "Verify yt-dlp, ffmpeg, aria2c, curl, wget, jq, zip, nano, ssh, htop, tmux",
+      "command": "for c in yt-dlp ffmpeg aria2c python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
       "category": "System"
     }
   ]
@@ -373,15 +409,15 @@ EOF
 
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
-version=6.1.0
+version=6.2.0
 arch=arm64
 ubuntu=24.04
 unpacked_mb=${UNPACKED_MB}
-tools=code-server,gh,cloudflared,python3,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
+tools=code-server,yt-dlp,ffmpeg,ffprobe,aria2c,gh,cloudflared,python3,pip3,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
 built=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 EOF
 
 echo "==> Compressing $OUT_PATH with XZ (-5 -T0) for max ratio & fast download..."
 XZ_OPT="-5 -T0" tar -cJf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar v6.1.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
+echo "==> zx1.tar v6.2.0 built! (Unpacked: ~${UNPACKED_MB} MB)"

@@ -307,7 +307,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v6.1.0 • Pure Dark Material & Termux++", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v6.2.0 • yt-dlp, ffmpeg, Storage & Termux++", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))

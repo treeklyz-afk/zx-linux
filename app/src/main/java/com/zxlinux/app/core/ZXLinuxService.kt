@@ -155,7 +155,7 @@ class ZXLinuxService : Service() {
         )
 
         val summary = if (activePorts.isEmpty()) {
-            "Ubuntu background engine active • Uptime $uptimeText"
+            "ZX Linux background engine active • Uptime $uptimeText"
         } else {
             val portList = activePorts.joinToString(", ") { ":${it.port}" }
             "${activePorts.size} live server(s) ($portList) • $uptimeText"
@@ -163,7 +163,7 @@ class ZXLinuxService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_zx)
-            .setContentTitle("ZX Linux Server Active")
+            .setContentTitle("ZX Linux Service Active")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
             .setOngoing(true)
@@ -183,7 +183,7 @@ class ZXLinuxService : Service() {
                 "ZX Linux Background Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Ubuntu shell and deployed localhost servers running in the background."
+                description = "Keeps ZX Linux downloads, shell, and deployed servers running in the background."
                 setShowBadge(false)
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -254,6 +254,7 @@ class ZXLinuxService : Service() {
     companion object {
         const val CHANNEL_ID = "zx_linux_bg_service"
         const val NOTIFICATION_ID = 2026
+        const val DOWNLOAD_NOTIFICATION_ID = 2027
         const val ACTION_START = "com.zxlinux.app.ACTION_START_SERVICE"
         const val ACTION_STOP = "com.zxlinux.app.ACTION_STOP_SERVICE"
 
@@ -267,21 +268,70 @@ class ZXLinuxService : Service() {
         val activePorts: StateFlow<List<ActiveServerPort>> = _activePorts.asStateFlow()
 
         fun start(context: Context) {
-            val intent = Intent(context, ZXLinuxService::class.java).apply {
-                action = ACTION_START
+            try {
+                val intent = Intent(context, ZXLinuxService::class.java).apply {
+                    action = ACTION_START
+                }
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: Exception) {
             }
-            ContextCompat.startForegroundService(context, intent)
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, ZXLinuxService::class.java).apply {
-                action = ACTION_STOP
+            try {
+                val intent = Intent(context, ZXLinuxService::class.java).apply {
+                    action = ACTION_STOP
+                }
+                context.startService(intent)
+            } catch (_: Exception) {
             }
-            context.startService(intent)
         }
 
         fun toggle(context: Context) {
             if (_isRunning.value) stop(context) else start(context)
+        }
+
+        fun updateDownloadNotification(context: Context, title: String, detail: String, progressPct: Int) {
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val ch = NotificationChannel(
+                        CHANNEL_ID,
+                        "ZX Linux Background Service",
+                        NotificationManager.IMPORTANCE_LOW
+                    )
+                    nm.createNotificationChannel(ch)
+                }
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val openPending = PendingIntent.getActivity(
+                    context,
+                    2,
+                    openIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_zx)
+                    .setContentTitle(title)
+                    .setContentText(detail)
+                    .setProgress(100, progressPct.coerceIn(0, 100), progressPct <= 0)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setContentIntent(openPending)
+                    .build()
+                nm.notify(DOWNLOAD_NOTIFICATION_ID, notif)
+            } catch (_: Exception) {
+            }
+        }
+
+        fun clearDownloadNotification(context: Context) {
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(DOWNLOAD_NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
         }
     }
 }

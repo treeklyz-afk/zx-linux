@@ -358,6 +358,12 @@ class ZxPackManager(
                                 speedText = speedTxt,
                                 message = "${ProjectRepository.formatSize(downloaded)} / ${ProjectRepository.formatSize(total)} ($pct%) • $speedTxt"
                             )
+                            ZXLinuxService.updateDownloadNotification(
+                                context,
+                                "Downloading zx1.tar Pack",
+                                "${ProjectRepository.formatSize(downloaded)} / ${ProjectRepository.formatSize(total)} • $speedTxt",
+                                (frac * 100f).toInt()
+                            )
                         }
                     }
                 }
@@ -517,15 +523,18 @@ class ZxPackManager(
                 updateAvailable = false,
                 modules = readInstalledModules()
             )
+            ZXLinuxService.clearDownloadNotification(context)
             if (output.contains("dpkg: error", ignoreCase = true)) {
                 ErrorLogManager.log("zx1.tar/dpkg", "Completed with dpkg warnings", output.takeLast(1400))
             }
             return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             tempTar.delete()
+            ZXLinuxService.clearDownloadNotification(context)
             return false
         } catch (e: Exception) {
             tempTar.delete()
+            ZXLinuxService.clearDownloadNotification(context)
             val errMsg = e.localizedMessage ?: "zx1.tar install failed"
             ErrorLogManager.logThrowable("zx1.tar", e)
             _status.value = _status.value.copy(

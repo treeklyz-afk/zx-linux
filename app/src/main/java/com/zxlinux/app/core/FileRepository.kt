@@ -17,9 +17,35 @@ class FileRepository(
     private val bootstrap: UbuntuBootstrap
 ) {
 
+    private val sharedStorageRoot: File = android.os.Environment.getExternalStorageDirectory()
+
+    fun hasAllFilesPermission(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            android.os.Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+    }
+
     fun toHostFile(linuxPath: String): File {
         val clean = if (linuxPath.startsWith("/")) linuxPath else "/home/zx/$linuxPath"
         val normalized = clean.replace(Regex("/+"), "/")
+        // Direct Android Local Storage mapping (Termux-style /sdcard access!)
+        if (normalized == "/sdcard" || normalized.startsWith("/sdcard/")) {
+            val rel = normalized.removePrefix("/sdcard").removePrefix("/")
+            val target = if (rel.isEmpty()) sharedStorageRoot else File(sharedStorageRoot, rel)
+            return try {
+                val baseCanon = sharedStorageRoot.canonicalPath
+                val candCanon = target.canonicalPath
+                if (candCanon.startsWith(baseCanon)) target else sharedStorageRoot
+            } catch (_: Exception) {
+                sharedStorageRoot
+            }
+        }
+        if (normalized == "/storage/emulated/0" || normalized.startsWith("/storage/emulated/0/")) {
+            val rel = normalized.removePrefix("/storage/emulated/0").removePrefix("/")
+            return if (rel.isEmpty()) sharedStorageRoot else File(sharedStorageRoot, rel)
+        }
         val candidate = File(bootstrap.rootfsDir, normalized.removePrefix("/"))
         return try {
             val rootCanon = bootstrap.rootfsDir.canonicalPath
@@ -31,8 +57,13 @@ class FileRepository(
     }
 
     fun toLinuxPath(hostFile: File): String {
-        val rootPath = bootstrap.rootfsDir.absolutePath
         val path = hostFile.absolutePath
+        val sdPath = sharedStorageRoot.absolutePath
+        if (path == sdPath || path.startsWith("$sdPath/")) {
+            val rel = path.removePrefix(sdPath).removePrefix("/")
+            return if (rel.isEmpty()) "/sdcard" else "/sdcard/$rel"
+        }
+        val rootPath = bootstrap.rootfsDir.absolutePath
         return if (path.startsWith(rootPath)) {
             path.removePrefix(rootPath).ifEmpty { "/" }
         } else {

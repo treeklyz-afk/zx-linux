@@ -302,24 +302,41 @@ class UbuntuEngine(
         val lower = cmd.lowercase()
         return listOf(
             "http.server", "npm start", "npm run dev", "node ", "flask",
-            "uvicorn", "code-server", "zx-vscode", "vncserver", "zx-desktop start", "vite", "gunicorn", "cloudflared"
+            "uvicorn", "code-server", "zx-vscode", "vncserver", "zx-desktop start",
+            "vite", "gunicorn", "cloudflared", "yt-dlp", "zx-video", "zx-bg-dl", "aria2c", "pkg install", "pkg upgrade"
         ).any { lower.contains(it) }
     }
 
+    private fun normalizeSmartCommand(raw: String): String {
+        val parts = raw.trim().split(Regex("\\s+"), limit = 2)
+        if (parts.isEmpty()) return raw
+        val head = parts[0]
+        val tail = parts.getOrNull(1) ?: ""
+        val mapped = when (head.lowercase()) {
+            "pkg" -> "pkg"
+            "apt" -> if (head != "apt") "apt" else return raw
+            "pip" -> "pip3"
+            "python" -> "python3"
+            else -> return raw
+        }
+        return if (tail.isEmpty()) mapped else "$mapped $tail"
+    }
+
     fun sendCommand(rawCommand: String) {
-        val cmd = rawCommand.trim()
-        if (cmd.isEmpty()) {
+        val trimmed = rawCommand.trim()
+        if (trimmed.isEmpty()) {
             sendRawInput("\n")
             return
         }
-        prefs.addHistoryCommand(cmd)
+        val cmd = normalizeSmartCommand(trimmed)
+        prefs.addHistoryCommand(trimmed)
 
         val prompt = if (_selectedShell.value.asRoot) {
             "\u001B[1;31m┌──(\u001B[1;37mroot@zx-linux\u001B[1;31m)\u001B[0m\n\u001B[1;31m└─#\u001B[0m "
         } else {
             "\u001B[1;32m┌──(\u001B[1;37mzx@zx-linux\u001B[1;32m)\u001B[0m\n\u001B[1;32m└─$\u001B[0m "
         }
-        appendLine("$prompt$cmd")
+        appendLine("$prompt$trimmed")
 
         if (cmd == "clear") {
             clearTerminal()
@@ -329,7 +346,7 @@ class UbuntuEngine(
         if (looksLikeServerCommand(cmd) && !ZXLinuxService.isRunning.value) {
             try {
                 ZXLinuxService.start(context)
-                appendLine("\u001B[36m[Service]\u001B[0m Background server keep-alive activated.")
+                appendLine("\u001B[36m[Service]\u001B[0m Background download/server keep-alive activated.")
             } catch (_: Exception) {
             }
         }
@@ -473,8 +490,17 @@ class UbuntuEngine(
                     )
                 } else cur
             }
+            if (!done) {
+                ZXLinuxService.updateDownloadNotification(
+                    context,
+                    "Installing ${tool.name}",
+                    statusText,
+                    (progress * 100f).toInt()
+                )
+            }
         }
 
+        bootstrap.ensureRuntimeHelpers()
         updateTool(0.05f, "Preparing package manager...")
         _toolBannerMessage.value = "Installing ${tool.name} (${tool.sizeHint.ifEmpty { "fetching" }})..."
 
@@ -484,9 +510,10 @@ class UbuntuEngine(
         var getCount = 0
 
         try {
-            val safeCmd = "dpkg --configure -a 2>/dev/null || true; " +
-                "rm -f /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock 2>/dev/null || true; " +
-                "${tool.installCmd} 2>&1"
+            val safeCmd = "rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock 2>/dev/null || true; " +
+                "dpkg --configure -a 2>/dev/null || true; " +
+                "if [ ! -s /etc/resolv.conf ]; then printf 'nameserver 8.8.8.8\\nnameserver 1.1.1.1\\n' > /etc/resolv.conf; fi; " +
+                "(${tool.installCmd}) 2>&1 || (apt-get update -o Acquire::Retries=5 && (${tool.installCmd})) 2>&1"
             val proc = buildProotCommand(
                 shellPath = "/bin/bash",
                 command = safeCmd,
@@ -556,6 +583,7 @@ class UbuntuEngine(
             updateTool(0.98f, "Verifying installation...")
             val check = runCommandOnce("command -v ${tool.binaryCheck} >/dev/null 2>&1 && (${tool.versionCmd} 2>&1 | head -n 1)")
             val ok = check.isNotBlank() && !check.startsWith("Error:")
+            ZXLinuxService.clearDownloadNotification(context)
             updateTool(
                 progress = if (ok) 1f else 0f,
                 statusText = if (ok) "Installed successfully!" else "Failed — tap Copy Log",
@@ -572,6 +600,7 @@ class UbuntuEngine(
             }
             ok
         } catch (e: Exception) {
+            ZXLinuxService.clearDownloadNotification(context)
             ErrorLogManager.logThrowable("Toolchain/${tool.id}", e)
             updateTool(0f, "Error: ${e.localizedMessage}", done = true)
             _toolBannerMessage.value = "Install error: ${e.localizedMessage}"
@@ -765,13 +794,39 @@ class UbuntuEngine(
                 sizeHint = "~28 MB"
             ),
             ToolItem(
+                id = "ytdlp",
+                name = "yt-dlp",
+                subtitle = "YouTube, IG, TikTok Video Downloader",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "yt-dlp",
+                versionCmd = "yt-dlp --version",
+                installCmd = "mkdir -p /usr/local/bin && curl -fSL --retry 5 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && chmod 0755 /usr/local/bin/yt-dlp",
+                removeCmd = "rm -f /usr/local/bin/yt-dlp",
+                colorHex = 0xFFEF4444,
+                shortBadge = "YT",
+                sizeHint = "~3 MB"
+            ),
+            ToolItem(
+                id = "aria2",
+                name = "aria2c",
+                subtitle = "Fast Multi-Thread Downloader",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "aria2c",
+                versionCmd = "aria2c --version",
+                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing aria2",
+                removeCmd = "apt-get remove -y aria2",
+                colorHex = 0xFF06B6D4,
+                shortBadge = "DL",
+                sizeHint = "~4 MB"
+            ),
+            ToolItem(
                 id = "ffmpeg",
                 name = "FFmpeg",
                 subtitle = "Video / Audio Processing",
                 category = ToolCategory.DEV_TOOLS,
                 binaryCheck = "ffmpeg",
                 versionCmd = "ffmpeg -version",
-                installCmd = "apt-get update && apt-get install -y ffmpeg",
+                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing ffmpeg",
                 removeCmd = "apt-get remove -y ffmpeg",
                 colorHex = 0xFF22C55E,
                 shortBadge = "FF",

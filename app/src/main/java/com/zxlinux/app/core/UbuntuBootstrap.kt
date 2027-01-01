@@ -461,6 +461,25 @@ class UbuntuBootstrap(private val context: Context) {
             val pkgWrapper = File(rootfsDir, "usr/local/bin/pkg")
             pkgWrapper.writeText(TERMUX_PKG_SCRIPT)
             makeExecutable(pkgWrapper)
+
+            // Case-insensitive wrappers so typing "PKG install python" on a mobile keyboard WORKS seamlessly!
+            mapOf(
+                "PKG" to "#!/bin/bash\nexec /usr/local/bin/pkg \"${'$'}@\"\n",
+                "Pkg" to "#!/bin/bash\nexec /usr/local/bin/pkg \"${'$'}@\"\n",
+                "APT" to "#!/bin/bash\nexec apt-get \"${'$'}@\"\n",
+                "Apt" to "#!/bin/bash\nexec apt-get \"${'$'}@\"\n",
+                "PIP" to "#!/bin/bash\nexec pip3 --break-system-packages \"${'$'}@\"\n",
+                "PYTHON" to "#!/bin/bash\nexec python3 \"${'$'}@\"\n",
+                "Python" to "#!/bin/bash\nexec python3 \"${'$'}@\"\n",
+                "zx-video" to ZX_VIDEO_SCRIPT,
+                "zx-bg-dl" to ZX_BG_DL_SCRIPT,
+                "termux-setup-storage" to SETUP_STORAGE_SCRIPT,
+                "zx-setup-storage" to SETUP_STORAGE_SCRIPT
+            ).forEach { (name, body) ->
+                val f = File(rootfsDir, "usr/local/bin/$name")
+                f.writeText(body)
+                makeExecutable(f)
+            }
         } catch (_: Exception) {
         }
     }
@@ -476,7 +495,7 @@ class UbuntuBootstrap(private val context: Context) {
         if (!bashrc.exists()) {
             bashrc.writeText(
                 """
-                # ZX Linux v6.1 Default Shell Config
+                # ZX Linux v6.2 Default Shell Config
                 export TERM=xterm-256color
                 export LANG=C.UTF-8
                 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -488,6 +507,13 @@ class UbuntuBootstrap(private val context: Context) {
                 alias gh-push='zx-gh-push'
                 alias apk-build='zx-apk-build'
                 alias dl='zx-get'
+                alias bgdl='zx-bg-dl'
+                alias PKG='pkg'
+                alias Pkg='pkg'
+                alias python='python3'
+                alias Python='python3'
+                alias pip='pip3'
+                alias PIP='pip3'
                 [ -f ~/.zx_github_env ] && source ~/.zx_github_env
                 PS1='\[\e[1;31m\]┌──(\[\e[1;37m\]\u@zx-linux\[\e[1;31m\])-[\[\e[1;33m\]\w\[\e[1;31m\]]\n└─\$ \[\e[0m\]'
                 """.trimIndent() + "\n"
@@ -642,9 +668,70 @@ fi
 echo "[OK] Saved: ${'$'}DEST ($(du -h "${'$'}DEST" | cut -f1))"
         """.trimIndent() + "\n"
 
+        private val ZX_VIDEO_SCRIPT = """
+#!/bin/bash
+URL="${'$'}1"
+MODE="${'$'}{2:-best}"
+if [ -z "${'$'}URL" ]; then
+    echo "Usage: zx-video <url> [best|720|mp3]"
+    echo "Saves downloaded media directly into /home/zx/Downloads (and /sdcard/Download if granted)"
+    exit 1
+fi
+mkdir -p /home/zx/Downloads
+OUT="/home/zx/Downloads/%(title).80s.%(ext)s"
+if ! command -v yt-dlp >/dev/null 2>&1; then
+    echo "==> Installing yt-dlp first..."
+    pkg install yt-dlp
+fi
+case "${'$'}{MODE,,}" in
+    mp3|audio) yt-dlp -x --audio-format mp3 -o "${'$'}OUT" "${'$'}URL" ;;
+    720|hd) yt-dlp -f "bestvideo[height<=720]+bestaudio/best[height<=720]/best" -o "${'$'}OUT" "${'$'}URL" ;;
+    *) yt-dlp -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "${'$'}OUT" "${'$'}URL" || yt-dlp -o "${'$'}OUT" "${'$'}URL" ;;
+esac
+echo "[OK] Saved inside /home/zx/Downloads"
+        """.trimIndent() + "\n"
+
+        private val ZX_BG_DL_SCRIPT = """
+#!/bin/bash
+URL="${'$'}1"
+NAME="${'$'}2"
+if [ -z "${'$'}URL" ]; then
+    echo "Usage: zx-bg-dl <url> [filename]"
+    echo "Runs download in background even if you close terminal!"
+    exit 1
+fi
+mkdir -p /home/zx/Downloads
+LOG="/home/zx/Downloads/.zx-dl.log"
+if [[ "${'$'}URL" == *"youtube.com"* || "${'$'}URL" == *"youtu.be"* || "${'$'}URL" == *"instagram.com"* || "${'$'}URL" == *"tiktok.com"* || "${'$'}URL" == *"x.com"* ]]; then
+    nohup zx-video "${'$'}URL" "${'$'}{NAME:-best}" >> "${'$'}LOG" 2>&1 &
+else
+    nohup zx-get "${'$'}URL" "${'$'}NAME" >> "${'$'}LOG" 2>&1 &
+fi
+echo "[BG] Started PID ${'$'}! • Log: ${'$'}LOG"
+        """.trimIndent() + "\n"
+
+        private val SETUP_STORAGE_SCRIPT = """
+#!/bin/bash
+mkdir -p /home/zx/storage
+if [ -d /sdcard ]; then
+    ln -sfn /sdcard /home/zx/storage/shared
+    [ -d /sdcard/Download ] && ln -sfn /sdcard/Download /home/zx/storage/downloads
+    [ -d /sdcard/DCIM ] && ln -sfn /sdcard/DCIM /home/zx/storage/dcim
+    [ -d /sdcard/Movies ] && ln -sfn /sdcard/Movies /home/zx/storage/movies
+    [ -d /sdcard/Music ] && ln -sfn /sdcard/Music /home/zx/storage/music
+    [ -d /sdcard/Pictures ] && ln -sfn /sdcard/Pictures /home/zx/storage/pictures
+    [ -d /sdcard/Documents ] && ln -sfn /sdcard/Documents /home/zx/storage/documents
+    echo "[OK] Phone storage linked at ~/storage/shared (and /sdcard)"
+    echo "Note: Tap 'Phone' inside File Manager if Android asks for All Files Access."
+else
+    echo "[!] /sdcard not mounted yet. Grant All Files Access in File Manager -> Phone."
+fi
+        """.trimIndent() + "\n"
+
         private val TERMUX_PKG_SCRIPT = """
 #!/bin/bash
 CMD="${'$'}{1:-help}"
+CMD="${'$'}{CMD,,}"
 shift 2>/dev/null || true
 
 fix_apt() {
@@ -657,10 +744,11 @@ fix_apt() {
 
 expand_aliases() {
     OUT=()
-    for p in "${'$'}@"; do
+    for raw_p in "${'$'}@"; do
+        p="${'$'}{raw_p,,}"
         case "${'$'}p" in
-            python|python3) OUT+=(python3 python3-pip python3-venv) ;;
-            node|nodejs) OUT+=(nodejs npm) ;;
+            python|python3|py) OUT+=(python3 python3-pip python3-venv python3-requests) ;;
+            node|nodejs|npm) OUT+=(nodejs npm) ;;
             clang|gcc|c++|g++) OUT+=(build-essential gcc g++) ;;
             java|jdk|openjdk) OUT+=(openjdk-21-jdk) ;;
             android|apk) OUT+=(openjdk-21-jdk aapt apksigner gradle zipalign) ;;
@@ -669,16 +757,37 @@ expand_aliases() {
             php) OUT+=(php-cli php-curl php-mbstring php-xml) ;;
             ruby) OUT+=(ruby-full) ;;
             sqlite) OUT+=(sqlite3) ;;
+            aria2|aria2c) OUT+=(aria2) ;;
             openssh|ssh) OUT+=(openssh-client) ;;
-            termux-tools|utils) OUT+=(curl wget jq zip unzip nano vim-tiny htop tmux tree file less rsync xz-utils make) ;;
-            yt-dlp)
-                echo "==> Installing yt-dlp..."
-                command -v pip3 >/dev/null 2>&1 && pip3 install -U --break-system-packages yt-dlp || zx-get https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp yt-dlp && chmod +x /home/zx/Downloads/yt-dlp && mv -f /home/zx/Downloads/yt-dlp /usr/local/bin/yt-dlp
+            video|media)
+                OUT+=(ffmpeg aria2 python3 python3-pip python3-requests)
+                install_ytdlp ;;
+            yt-dlp|ytdlp|youtube-dl)
+                install_ytdlp
                 continue ;;
-            *) OUT+=("${'$'}p") ;;
+            gallery-dl|streamlink|spotdl|instaloader)
+                if ! command -v pip3 >/dev/null 2>&1; then
+                    fix_apt && apt-get update && apt-get install -y python3-pip
+                fi
+                echo "==> Installing ${'$'}p via pip3..."
+                pip3 install -U --break-system-packages "${'$'}p"
+                continue ;;
+            termux-tools|utils) OUT+=(curl wget jq zip unzip nano vim-tiny htop tmux tree file less rsync xz-utils make aria2) ;;
+            *) OUT+=("${'$'}raw_p") ;;
         esac
     done
     echo "${'$'}{OUT[@]}"
+}
+
+install_ytdlp() {
+    echo "==> Installing yt-dlp (latest standalone ARM64-safe)..."
+    mkdir -p /usr/local/bin
+    if command -v curl >/dev/null 2>&1; then
+        curl -fSL --retry 4 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o /usr/local/bin/yt-dlp && chmod 0755 /usr/local/bin/yt-dlp
+    elif command -v pip3 >/dev/null 2>&1; then
+        pip3 install -U --break-system-packages yt-dlp
+    fi
+    command -v yt-dlp >/dev/null 2>&1 && echo "[OK] yt-dlp ready: $(yt-dlp --version)"
 }
 
 case "${'$'}CMD" in
@@ -688,10 +797,10 @@ case "${'$'}CMD" in
         PKGS=( $(expand_aliases "${'$'}@") )
         if [ ${'$'}{#PKGS[@]} -gt 0 ]; then
             if [ -z "$(ls -A /var/lib/apt/lists 2>/dev/null)" ]; then
-                apt-get update
+                apt-get update -o Acquire::Retries=5
             fi
             echo "==> Installing: ${'$'}{PKGS[*]}"
-            apt-get install -y "${'$'}{PKGS[@]}" || { apt-get update && apt-get install -y "${'$'}{PKGS[@]}"; }
+            apt-get install -y --fix-missing "${'$'}{PKGS[@]}" || { apt-get update && apt-get install -y --fix-missing "${'$'}{PKGS[@]}"; }
         fi
         ;;
     pip)
@@ -711,15 +820,24 @@ case "${'$'}CMD" in
     dl|get|download)
         zx-get "${'$'}@"
         ;;
+    video|yt|ytdl)
+        zx-video "${'$'}@"
+        ;;
+    bgdl|bg)
+        zx-bg-dl "${'$'}@"
+        ;;
     clone)
         [ -z "${'$'}1" ] && { echo "Usage: pkg clone <git-url>"; exit 1; }
         mkdir -p /home/zx/Projects && cd /home/zx/Projects && git clone "${'$'}@"
         ;;
+    storage)
+        termux-setup-storage
+        ;;
     update|up)
-        fix_apt && apt-get update "${'$'}@"
+        fix_apt && apt-get update -o Acquire::Retries=5 "${'$'}@"
         ;;
     upgrade|ug)
-        fix_apt && apt-get update && apt-get upgrade -y "${'$'}@"
+        fix_apt && apt-get update -o Acquire::Retries=5 && apt-get upgrade -y "${'$'}@"
         ;;
     uninstall|remove|rm)
         echo "Note: You can also uninstall safely inside File Manager -> PKGs!"
@@ -747,17 +865,16 @@ case "${'$'}CMD" in
         ;;
     *)
         echo "=== ZX Linux Termux++ Package & Download Manager ==="
-        echo "  pkg install <pkg...>    Install any Linux/Termux package (auto aliases!)"
+        echo "  pkg install <pkg...>    Install any package (case-insensitive: PKG / pkg!)"
         echo "  pkg pip <pkg...>        Install Python packages (pip3)"
         echo "  pkg npm <pkg...>        Install global Node.js packages"
+        echo "  pkg video <url> [mp3]   Download video/audio via yt-dlp + ffmpeg"
         echo "  pkg dl <url> [name]     Download any file to /home/zx/Downloads"
+        echo "  pkg bgdl <url>          Background download (keeps running!)"
         echo "  pkg clone <git-url>     Clone repo into /home/zx/Projects"
-        echo "  pkg update / upgrade    Update & upgrade all packages"
-        echo "  pkg search <query>      Search available packages"
-        echo "  pkg list-installed      Show installed packages"
-        echo "  pkg fix                 Repair dpkg/apt locks & DNS"
-        echo "  pkg clean               Clean cache to free storage"
-        echo "  Aliases: python, node, gcc, java, android, go, rust, php, ruby, ffmpeg, sqlite, yt-dlp, termux-tools"
+        echo "  pkg storage             Link Phone Storage (~/storage/shared)"
+        echo "  pkg fix / clean         Repair dpkg/apt/DNS or free cache"
+        echo "  Aliases: python, node, gcc, java, android, go, rust, php, ffmpeg, yt-dlp, aria2, video, gallery-dl"
         ;;
 esac
         """.trimIndent() + "\n"

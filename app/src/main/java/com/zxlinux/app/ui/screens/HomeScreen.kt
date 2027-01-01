@@ -350,7 +350,7 @@ fun HomeScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.1",
+                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.2",
                             color = ZXColors.TextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -358,8 +358,8 @@ fun HomeScreen(
                         Text(
                             text = when {
                                 packStatus.isInstalling -> packStatus.message
-                                packStatus.updateAvailable -> "Hot-update features without reinstalling APK (${packStatus.latestTag})"
-                                else -> "Unlock Dark Mobile VS Code, Python, Bots & Deploy"
+                                packStatus.updateAvailable -> "Hot-update yt-dlp, ffmpeg & tools (${packStatus.latestTag})"
+                                else -> "Unlock VS Code, Python, yt-dlp, ffmpeg, Bots & Deploy"
                             },
                             color = if (packStatus.updateAvailable) ZXColors.Green else ZXColors.PrimaryLight,
                             fontSize = 10.sp,
