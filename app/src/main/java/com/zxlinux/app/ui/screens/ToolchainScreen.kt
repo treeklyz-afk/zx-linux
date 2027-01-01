@@ -202,7 +202,7 @@ fun ToolchainScreen(
                                         .padding(horizontal = 9.dp, vertical = 6.dp)
                                 )
                             }
-                            packStatus.installed -> {
+                            packStatus.installed && !packStatus.updateAvailable -> {
                                 Text(
                                     text = "Installed",
                                     color = ZXColors.Green,
@@ -212,7 +212,27 @@ fun ToolchainScreen(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(ZXColors.GreenBg)
                                         .border(1.dp, ZXColors.GreenBorder, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            Toast.makeText(
+                                                context,
+                                                "zx1.tar already installed! Uninstall from File Manager → Packages.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            packStatus.updateAvailable -> {
+                                Text(
+                                    text = "Update",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(ZXColors.Green)
+                                        .clickable { zxPackManager.startDownloadAndInstall(forceReinstall = true) }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
                                 )
                             }
                             else -> {
@@ -253,7 +273,13 @@ fun ToolchainScreen(
                 ToolCardRow(
                     tool = tool,
                     onInstall = { engine.installToolAsync(tool) },
-                    onRemove = { scope.launch { engine.removeTool(tool) } },
+                    onAlreadyInstalled = {
+                        Toast.makeText(
+                            context,
+                            "${tool.name} is already installed! Uninstall from File Manager → Packages.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
                     onCopyLog = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("${tool.name} Log", tool.installLogs.joinToString("\n")))
@@ -333,7 +359,7 @@ fun ToolchainScreen(
 private fun ToolCardRow(
     tool: ToolItem,
     onInstall: () -> Unit,
-    onRemove: () -> Unit,
+    onAlreadyInstalled: () -> Unit,
     onCopyLog: () -> Unit,
     onRunInTerminal: () -> Unit
 ) {
@@ -351,7 +377,12 @@ private fun ToolCardRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
-            .clickable { if (!tool.installed && !tool.installing) onRunInTerminal() }
+            .clickable {
+                when {
+                    tool.installed -> onAlreadyInstalled()
+                    !tool.installing -> onRunInTerminal()
+                }
+            }
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -388,7 +419,7 @@ private fun ToolCardRow(
                             shape = RoundedCornerShape(9.dp),
                             color = ZXColors.GreenBg,
                             border = BorderStroke(1.dp, ZXColors.GreenBorder),
-                            modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable(onClick = onRemove)
+                            modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable(onClick = onAlreadyInstalled)
                         ) {
                             Text("Installed", color = ZXColors.Green, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))

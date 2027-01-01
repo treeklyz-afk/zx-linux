@@ -289,7 +289,7 @@ class ZxPackManager(
 
     private suspend fun runInstall(customUrl: String): Boolean {
         if (!engine.canExecuteProot()) {
-            val msg = "Extract Ubuntu ARM64 first before installing zx1.tar."
+            val msg = "Extract ZX Linux ARM64 first before installing zx1.tar."
             _status.value = _status.value.copy(isInstalling = false, error = msg, message = msg, installed = false)
             ErrorLogManager.log("zx1.tar", msg)
             return false

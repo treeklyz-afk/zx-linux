@@ -229,11 +229,11 @@ fun TerminalScreen(
             )
         }
 
-        // One-tap Extract Ubuntu Banner when not ready
+        // One-tap Extract ZX Linux Banner when not ready
         if (!canRun && engine.bootstrap.hasBundledRootfs()) {
             Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 ZXPrimaryButton(
-                    text = "Extract Bundled Ubuntu Now",
+                    text = "Extract ZX Linux Now",
                     height = 40.dp,
                     onClick = onExtractUbuntu,
                     modifier = Modifier.fillMaxWidth()
@@ -278,7 +278,7 @@ fun TerminalScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Termux-style Extra Keys Bar for effortless mobile typing
+        // Termux++ Extra Keys Bar for effortless mobile typing & heavy downloads
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -288,11 +288,17 @@ fun TerminalScreen(
         ) {
             val extraKeys = listOf(
                 "CTRL+C" to { engine.sendCtrlC() },
+                "CTRL+D" to { engine.sendRawInput("\u0004") },
                 "TAB" to { engine.sendRawInput("\t") },
                 "ESC" to { engine.sendRawInput("\u001B") },
                 "↑" to { history.firstOrNull()?.let { input = it } ?: Unit },
-                "pkg " to { input = "pkg install " },
-                "apt up" to { engine.sendCommand("apt-get update") },
+                "pkg i " to { input = "pkg install " },
+                "pip " to { input = "pkg pip " },
+                "npm " to { input = "pkg npm " },
+                "zx-get " to { input = "zx-get " },
+                "clone " to { input = "pkg clone " },
+                "fix" to { engine.sendCommand("pkg fix") },
+                "apt up" to { engine.sendCommand("pkg update") },
                 "gh " to { input = "gh " },
                 "push" to { engine.sendCommand("zx-gh-push") },
                 "apk" to { engine.sendCommand("zx-apk-build") },
@@ -436,7 +442,7 @@ fun TerminalScreen(
                         onClick = { showMoreMenu = false; engine.restartShell() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Re-extract Ubuntu", color = ZXColors.Amber) },
+                        text = { Text("Re-extract ZX Linux", color = ZXColors.Amber) },
                         onClick = { showMoreMenu = false; onExtractUbuntu() }
                     )
                 }

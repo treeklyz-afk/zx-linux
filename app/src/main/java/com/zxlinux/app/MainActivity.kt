@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -279,7 +280,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v6.0.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v6.1.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -288,7 +289,7 @@ private fun ZXLinuxRoot(
                     label = {
                         Column {
                             Text("File Manager", color = ZXColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("/home/zx • Code Editor & Uploads", color = ZXColors.TextSecondary, fontSize = 10.sp)
+                            Text("/home/zx • Code & Package Uninstall", color = ZXColors.TextSecondary, fontSize = 10.sp)
                         }
                     },
                     icon = { Icon(Icons.Rounded.Folder, null, tint = ZXColors.Primary, modifier = Modifier.size(22.dp)) },
@@ -326,8 +327,14 @@ private fun ZXLinuxRoot(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(ZXColors.Background)
-                    .padding(innerPadding)
-                    .then(if (activeSubScreen != SubScreen.NONE) Modifier.statusBarsPadding() else Modifier)
+                    .then(
+                        if (activeSubScreen == SubScreen.NONE) {
+                            Modifier.padding(innerPadding)
+                        } else {
+                            // True crisp edge-to-edge full screen with single status + nav bar inset
+                            Modifier.statusBarsPadding().navigationBarsPadding()
+                        }
+                    )
             ) {
                 AnimatedContent(
                     targetState = activeSubScreen to currentTab,
@@ -357,6 +364,7 @@ private fun ZXLinuxRoot(
                         SubScreen.FILES -> FilesScreen(
                             engine = app.engine,
                             fileRepo = app.fileRepo,
+                            zxPackManager = app.zxPackManager,
                             initialPath = filesInitialPath,
                             refreshSignal = fileRefreshSignal,
                             onBack = { activeSubScreen = SubScreen.NONE },
@@ -504,16 +512,17 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v6.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v6.1.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Pure Dark • Hot-Update Edition:\n\n" +
-                        "• Mobile-Friendly Dark Real VS Code (code-server ARM64)\n" +
-                        "• Hot-Updateable zx1.tar Pack Hub (update features without APK reinstall)\n" +
-                        "• Strict zx1.tar unlock gate for Python, Bots, VS Code & Deploy\n" +
-                        "• Dedicated Deploy Hub (Telegram Polling + Cloudflared Tunnel)\n" +
-                        "• Kali/Root Terminal with live progress bars\n" +
-                        "• Embedded Ubuntu 24.04 ARM64 + GitHub Connector\n" +
+                    "Pure Dark • Material Edition:\n\n" +
+                        "• 100% ZX Linux Branding & Full-Screen Edge-to-Edge UI\n" +
+                        "• Safe Install Guard: Installed tools show Already Installed (uninstall via File Manager → PKGs)\n" +
+                        "• Supercharged Termux++ Terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`)\n" +
+                        "• Dark Mobile Real VS Code (code-server ARM64)\n" +
+                        "• Hot-Updateable zx1.tar Pack Hub (no APK reinstall needed)\n" +
+                        "• Dedicated Deploy Hub (Telegram Polling + Cloudflared)\n" +
+                        "• Embedded ZX Linux ARM64 Core + GitHub Connector\n" +
                         "• Copyable Error Log System",
                     color = ZXColors.TextSecondary,
                     fontSize = 12.sp,

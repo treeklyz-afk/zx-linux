@@ -188,7 +188,7 @@ fun HomeScreen(
 
                 val isReady = status.state == UbuntuState.READY && status.prootAvailable
                 ZXStatusPill(
-                    text = if (isReady) "Connected to Ubuntu" else status.statusText,
+                    text = if (isReady) "Connected to ZX Linux" else status.statusText.replace("Ubuntu", "ZX Linux", ignoreCase = true),
                     isOnline = isReady,
                     modifier = Modifier.offset(y = (-2).dp)
                 )
@@ -197,11 +197,11 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Ubuntu ARM64 Card
+        // ZX Linux ARM64 Core Card
         val isReady = status.state == UbuntuState.READY
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (isReady) ZXColors.CardBorderGlow.copy(alpha = 0.6f) else ZXColors.Amber.copy(alpha = 0.55f),
+            borderColor = if (isReady) ZXColors.CardBorderGlow.copy(alpha = 0.65f) else ZXColors.Amber.copy(alpha = 0.55f),
             onClick = {
                 if (status.state == UbuntuState.NOT_EXTRACTED || status.state == UbuntuState.ERROR) {
                     onExtractUbuntu()
@@ -219,14 +219,14 @@ fun HomeScreen(
                 UbuntuCircleBadge(size = 38.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (status.arch.contains("ARM64")) "Ubuntu 24.04 ARM64" else "Ubuntu Workspace",
+                        text = if (status.arch.contains("ARM64")) "ZX Linux ARM64" else "ZX Linux Workspace",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = ZXColors.TextPrimary,
                         maxLines = 1
                     )
                     Text(
-                        text = status.detailText.ifEmpty { "Detected • Ready (Offline)" },
+                        text = status.detailText.replace("Ubuntu", "ZX Linux", ignoreCase = true).ifEmpty { "ZX Linux • Ready (Offline)" },
                         fontSize = 11.sp,
                         color = if (isReady) ZXColors.TextSecondary else ZXColors.Amber,
                         maxLines = 1,
@@ -350,7 +350,7 @@ fun HomeScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.0",
+                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.1",
                             color = ZXColors.TextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold

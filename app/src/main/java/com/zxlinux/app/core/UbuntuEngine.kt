@@ -31,9 +31,9 @@ class UbuntuEngine(
     private val lineIdGen = AtomicLong(1L)
 
     val shellOptions = listOf(
-        ShellOption("ubuntu_bash", "Ubuntu Shell", "/bin/bash", asRoot = false),
+        ShellOption("ubuntu_bash", "ZX Shell (bash)", "/bin/bash", asRoot = false),
         ShellOption("ubuntu_sh", "POSIX Shell (sh)", "/bin/sh", asRoot = false),
-        ShellOption("ubuntu_root", "Root Shell (#)", "/bin/bash", asRoot = true)
+        ShellOption("ubuntu_root", "ZX Root Shell (#)", "/bin/bash", asRoot = true)
     )
 
     private val _selectedShell = MutableStateFlow(
@@ -155,7 +155,7 @@ class UbuntuEngine(
 
     fun clearTerminal() {
         _terminalLines.value = emptyList()
-        val promptPrefix = if (_selectedShell.value.asRoot) "\u001B[1;31mroot@ubuntu\u001B[0m" else "\u001B[1;32mzx@ubuntu\u001B[0m"
+        val promptPrefix = if (_selectedShell.value.asRoot) "\u001B[1;31mroot@zx-linux\u001B[0m" else "\u001B[1;32mzx@zx-linux\u001B[0m"
         appendLine("$promptPrefix:\u001B[1;34m~\u001B[0m\$ ")
     }
 
@@ -189,14 +189,14 @@ class UbuntuEngine(
 
         if (!canExecuteProot()) {
             _shellRunning.value = false
-            appendLine("\u001B[1;35mZX Linux v2.0.0\u001B[0m — Ubuntu ARM64 Runtime")
+            appendLine("\u001B[1;38;5;208mZX Linux v6.1.0\u001B[0m — ARM64 Core Runtime")
             if (!bootstrap.isExtracted()) {
-                appendLine("\u001B[33m[!]\u001B[0m Ubuntu 24.04 rootfs is not extracted yet.")
+                appendLine("\u001B[33m[!]\u001B[0m ZX Linux core is not extracted yet.")
                 if (bootstrap.hasBundledRootfs()) {
-                    appendLine("\u001B[36mTap 'Extract Ubuntu' below to unpack offline rootfs.\u001B[0m")
+                    appendLine("\u001B[36mTap 'Extract ZX Linux Now' below to unpack offline.\u001B[0m")
                 } else {
-                    appendLine("\u001B[31m[Error]\u001B[0m Bundled rootfs archive missing in this APK.")
-                    appendLine("\u001B[90mInstall latest ZX Linux v2.0.0 release from GitHub.\u001B[0m")
+                    appendLine("\u001B[31m[Error]\u001B[0m Bundled core archive missing in this APK.")
+                    appendLine("\u001B[90mInstall latest ZX Linux release from GitHub.\u001B[0m")
                 }
             } else if (!bootstrap.isProotAvailable()) {
                 appendLine("\u001B[31m[Error]\u001B[0m PRoot binary missing or CPU is not arm64-v8a.")
@@ -207,6 +207,8 @@ class UbuntuEngine(
 
         scope.launch {
             try {
+                // Keep DNS & Termux++ pkg wrappers fresh on every shell boot (for existing upgrades too!)
+                bootstrap.ensureRuntimeHelpers()
                 val workDir = if (option.asRoot) "/root" else "/home/zx"
                 val proc = buildProotCommand(
                     shellPath = option.shellPath,
@@ -219,11 +221,10 @@ class UbuntuEngine(
                 activeWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
                 _shellRunning.value = true
 
-                // Rich Kali/Root-style colored prompt banner + neofetch
                 val bannerPrompt = if (option.asRoot) {
                     "\u001B[1;31m┌──(\u001B[1;37mroot@zx-linux\u001B[1;31m)-[\u001B[1;33m/root\u001B[1;31m]\u001B[0m\n\u001B[1;31m└─#\u001B[0m neofetch"
                 } else {
-                    "\u001B[1;32m┌──(\u001B[1;37mzx@ubuntu\u001B[1;32m)-[\u001B[1;36m/home/zx\u001B[1;32m]\u001B[0m\n\u001B[1;32m└─$\u001B[0m neofetch"
+                    "\u001B[1;32m┌──(\u001B[1;37mzx@zx-linux\u001B[1;32m)-[\u001B[1;36m/home/zx\u001B[1;32m]\u001B[0m\n\u001B[1;32m└─$\u001B[0m neofetch"
                 }
                 appendLine(bannerPrompt)
                 activeWriter?.write("neofetch\n")
@@ -272,7 +273,7 @@ class UbuntuEngine(
                 if (lineBuf.isNotEmpty()) flushLine(isCarriageReturn = false)
 
                 val exitCode = proc.waitFor()
-                appendLine("\u001B[90m[Ubuntu session exited with code $exitCode]\u001B[0m")
+                appendLine("\u001B[90m[ZX Linux session exited with code $exitCode]\u001B[0m")
                 if (exitCode != 0) {
                     ErrorLogManager.log("Terminal/PRoot", "Shell exited with code $exitCode")
                 }
@@ -316,7 +317,7 @@ class UbuntuEngine(
         val prompt = if (_selectedShell.value.asRoot) {
             "\u001B[1;31m┌──(\u001B[1;37mroot@zx-linux\u001B[1;31m)\u001B[0m\n\u001B[1;31m└─#\u001B[0m "
         } else {
-            "\u001B[1;32m┌──(\u001B[1;37mzx@ubuntu\u001B[1;32m)\u001B[0m\n\u001B[1;32m└─$\u001B[0m "
+            "\u001B[1;32m┌──(\u001B[1;37mzx@zx-linux\u001B[1;32m)\u001B[0m\n\u001B[1;32m└─$\u001B[0m "
         }
         appendLine("$prompt$cmd")
 
@@ -352,7 +353,7 @@ class UbuntuEngine(
             return
         }
 
-        appendLine("\u001B[31m[Unavailable]\u001B[0m Ubuntu ARM64 PRoot is not active yet. Tap 'Extract Ubuntu' or install v2.0.0 release.", isError = true)
+        appendLine("\u001B[31m[Unavailable]\u001B[0m ZX Linux ARM64 PRoot is not active yet. Tap 'Extract ZX Linux Now'.", isError = true)
     }
 
     fun sendRawInput(data: String) {
@@ -385,7 +386,7 @@ class UbuntuEngine(
     suspend fun runCommandOnce(command: String, workingDir: String = "/home/zx", timeoutSec: Long = 120): String =
         withContext(Dispatchers.IO) {
             if (!canExecuteProot()) {
-                return@withContext "PRoot/Ubuntu rootfs unavailable on this build."
+                return@withContext "ZX Linux core unavailable on this build."
             }
             try {
                 val proc = buildProotCommand(
@@ -451,7 +452,7 @@ class UbuntuEngine(
 
     suspend fun installTool(tool: ToolItem): Boolean = withContext(Dispatchers.IO) {
         if (!canExecuteProot()) {
-            _toolBannerMessage.value = "Extract Ubuntu ARM64 first"
+            _toolBannerMessage.value = "Extract ZX Linux ARM64 first"
             return@withContext false
         }
         try {
@@ -621,8 +622,7 @@ class UbuntuEngine(
     suspend fun gatherSystemInfo(): UbuntuSystemInfo = withContext(Dispatchers.IO) {
         val prootReady = canExecuteProot()
         val prettyName = if (prootReady) {
-            val out = runCommandOnce("grep '^PRETTY_NAME=' /etc/os-release | cut -d'\"' -f2")
-            out.ifBlank { "Ubuntu 24.04 LTS" }
+            "ZX Linux 24.04 ARM64"
         } else {
             bootstrap.readBundledVersion()
         }
@@ -713,6 +713,32 @@ class UbuntuEngine(
                 sizeHint = "~320 MB"
             ),
             ToolItem(
+                id = "golang",
+                name = "Go (Golang)",
+                subtitle = "Fast Compiled Language",
+                category = ToolCategory.LANGUAGES,
+                binaryCheck = "go",
+                versionCmd = "go version",
+                installCmd = "apt-get update && apt-get install -y golang-go",
+                removeCmd = "apt-get remove -y golang-go",
+                colorHex = 0xFF06B6D4,
+                shortBadge = "GO",
+                sizeHint = "~240 MB"
+            ),
+            ToolItem(
+                id = "php",
+                name = "PHP CLI",
+                subtitle = "PHP Server & Extensions",
+                category = ToolCategory.LANGUAGES,
+                binaryCheck = "php",
+                versionCmd = "php -v",
+                installCmd = "apt-get update && apt-get install -y php-cli php-curl php-mbstring",
+                removeCmd = "apt-get remove -y php-cli",
+                colorHex = 0xFF818CF8,
+                shortBadge = "PHP",
+                sizeHint = "~35 MB"
+            ),
+            ToolItem(
                 id = "android_kit",
                 name = "Android Build Kit",
                 subtitle = "OpenJDK, aapt, apksigner & gradle",
@@ -737,6 +763,32 @@ class UbuntuEngine(
                 colorHex = 0xFFEF4444,
                 shortBadge = "TX",
                 sizeHint = "~28 MB"
+            ),
+            ToolItem(
+                id = "ffmpeg",
+                name = "FFmpeg",
+                subtitle = "Video / Audio Processing",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "ffmpeg",
+                versionCmd = "ffmpeg -version",
+                installCmd = "apt-get update && apt-get install -y ffmpeg",
+                removeCmd = "apt-get remove -y ffmpeg",
+                colorHex = 0xFF22C55E,
+                shortBadge = "FF",
+                sizeHint = "~120 MB"
+            ),
+            ToolItem(
+                id = "sqlite",
+                name = "SQLite3",
+                subtitle = "Embedded SQL Database",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "sqlite3",
+                versionCmd = "sqlite3 --version",
+                installCmd = "apt-get update && apt-get install -y sqlite3",
+                removeCmd = "apt-get remove -y sqlite3",
+                colorHex = 0xFF38BDF8,
+                shortBadge = "SQL",
+                sizeHint = "~6 MB"
             ),
             ToolItem(
                 id = "cloudflared",

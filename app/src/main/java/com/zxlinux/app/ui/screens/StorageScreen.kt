@@ -156,7 +156,7 @@ fun StorageScreen(
             Icon(Icons.Rounded.CheckCircle, null, tint = ZXColors.Green, modifier = Modifier.size(28.dp))
             Column {
                 Text(
-                    text = "Local Ubuntu Storage Ready",
+                    text = "Local ZX Linux Storage Ready",
                     color = ZXColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold

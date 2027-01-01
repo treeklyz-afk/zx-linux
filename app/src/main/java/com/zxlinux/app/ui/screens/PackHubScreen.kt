@@ -186,29 +186,68 @@ fun PackHubScreen(
                         }
                     } else {
                         Spacer(modifier = Modifier.height(12.dp))
+                        val context = androidx.compose.ui.platform.LocalContext.current
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ZXPrimaryButton(
-                                text = when {
-                                    status.updateAvailable -> "Hot-Update zx1.tar"
-                                    status.installed -> "Reinstall zx1.tar"
-                                    else -> "Install zx1.tar Now"
-                                },
-                                height = 42.dp,
-                                onClick = {
-                                    zxPackManager.startDownloadAndInstall(forceReinstall = status.installed || status.updateAvailable)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
+                            if (status.installed && !status.updateAvailable) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ZXColors.GreenBg,
+                                    border = BorderStroke(1.dp, ZXColors.GreenBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .bounceClickable {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Already Installed (v${status.installedVersion.ifBlank { "6.1.0" }})! To uninstall, open File Manager → Packages.",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, null, tint = ZXColors.Green, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            "Already Installed",
+                                            color = ZXColors.Green,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            } else {
+                                ZXPrimaryButton(
+                                    text = if (status.updateAvailable) "Hot-Update zx1.tar" else "Install zx1.tar Now",
+                                    height = 44.dp,
+                                    onClick = {
+                                        zxPackManager.startDownloadAndInstall(forceReinstall = status.updateAvailable)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = ZXColors.SurfaceVariant,
                                 border = BorderStroke(1.dp, ZXColors.CardBorder),
-                                modifier = Modifier.height(42.dp).bounceClickable { zxPackManager.checkForPackUpdate() }
+                                modifier = Modifier.height(44.dp).bounceClickable { zxPackManager.checkForPackUpdate() }
                             ) {
                                 Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.Refresh, "Check Update", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                             }
+                        }
+                        if (status.installed && !status.updateAvailable) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Uninstall safely from File Manager → Packages • Tap refresh to check updates",
+                                color = ZXColors.TextMuted,
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }

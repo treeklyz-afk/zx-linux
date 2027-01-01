@@ -76,11 +76,11 @@ fun OnboardingScreen(
             OnboardingPage(
                 title = "Welcome to ZX Linux",
                 subtitle = "Pure OLED Dark Linux Workstation built for speed, tiny storage footprint, and offline power.",
-                badge = "UBUNTU 24.04 ARM64",
+                badge = "ZX LINUX ARM64",
                 icon = Icons.Rounded.Terminal,
                 accent = ZXColors.Primary,
                 highlights = listOf(
-                    "Embedded Ubuntu 24.04 LTS ARM64 — no root needed",
+                    "Embedded ZX Linux ARM64 Core — no root needed",
                     "Automatic offline extraction & auto-cleaned cache",
                     "Zero-blank native Desktop + real X11 noVNC"
                 )
@@ -288,7 +288,7 @@ fun OnboardingScreen(
 
             // Primary Action
             ZXPrimaryButton(
-                text = if (isLast) "Extract Ubuntu & Start" else "Next",
+                text = if (isLast) "Extract ZX Linux & Start" else "Next",
                 leadingIcon = if (isLast) {
                     { Icon(Icons.Rounded.RocketLaunch, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 } else null,

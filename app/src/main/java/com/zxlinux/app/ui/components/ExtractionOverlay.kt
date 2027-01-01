@@ -82,8 +82,8 @@ fun ExtractionOverlay(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            Text("ZX Linux v3.0", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-            Text("Embedded Ubuntu 24.04 LTS • Offline Ready", fontSize = 12.sp, color = ZXColors.PrimaryLight)
+            Text("ZX Linux v6.1", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
+            Text("Embedded ZX Linux ARM64 • Offline Ready", fontSize = 12.sp, color = ZXColors.PrimaryLight)
 
             Spacer(modifier = Modifier.height(22.dp))
 

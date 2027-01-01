@@ -37,8 +37,8 @@ class BotAndTunnelManager(
         stopTunnel()
         prefs.setTunnelDefaultPort(port)
         if (!engine.canExecuteProot()) {
-            _tunnelStatus.value = TunnelStatus(isRunning = false, port = port, statusText = "Ubuntu not extracted")
-            ErrorLogManager.log("Cloudflared", "Cannot start tunnel: Ubuntu PRoot unavailable")
+            _tunnelStatus.value = TunnelStatus(isRunning = false, port = port, statusText = "ZX Linux not extracted")
+            ErrorLogManager.log("Cloudflared", "Cannot start tunnel: ZX Linux PRoot unavailable")
             return
         }
         ZXLinuxService.start(context)
@@ -106,7 +106,7 @@ class BotAndTunnelManager(
         if (token.isNotBlank()) prefs.setTelegramBotToken(token)
 
         if (!engine.canExecuteProot()) {
-            val msg = "Ubuntu ARM64 PRoot is not ready yet."
+            val msg = "ZX Linux ARM64 PRoot is not ready yet."
             _botStatus.value = BotPollingStatus(isRunning = false, scriptPath = scriptPath, statusText = msg, logs = listOf(msg))
             ErrorLogManager.log("TelegramBot", msg)
             return

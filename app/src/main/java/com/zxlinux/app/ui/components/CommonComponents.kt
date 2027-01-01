@@ -176,7 +176,7 @@ fun ZXBottomBar(
     onSelectTab: (NavTab) -> Unit
 ) {
     Surface(
-        color = Color(0xFF0C0D1E),
+        color = Color(0xFF0B0B10),
         border = BorderStroke(1.dp, ZXColors.Divider),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -330,30 +330,17 @@ fun UbuntuCircleBadge(size: Dp = 40.dp) {
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    listOf(Color(0xFFFF7A3D), ZXColors.UbuntuOrange, Color(0xFFC2410C))
+                    listOf(Color(0xFFFF8A3D), ZXColors.Primary, Color(0xFFB91C1C))
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size * 0.65f)) {
-            val w = this.size.width
-            val h = this.size.height
-            val cx = w / 2f
-            val cy = h / 2f
-            val r = w * 0.34f
-            drawCircle(
-                color = Color.White,
-                radius = r,
-                center = Offset(cx, cy),
-                style = Stroke(width = w * 0.11f)
-            )
-            val angles = listOf(0.0, 2.094, 4.188)
-            angles.forEach { a ->
-                val nx = cx + (r * cos(a)).toFloat()
-                val ny = cy + (r * sin(a)).toFloat()
-                drawCircle(color = ZXColors.UbuntuOrange, radius = w * 0.13f, center = Offset(nx, ny))
-                drawCircle(color = Color.White, radius = w * 0.085f, center = Offset(nx, ny))
-            }
-        }
+        Text(
+            text = "ZX",
+            color = Color.White,
+            fontSize = (size.value * 0.36f).sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.5.sp
+        )
     }
 }

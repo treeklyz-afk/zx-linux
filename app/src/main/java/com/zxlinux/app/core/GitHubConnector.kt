@@ -163,7 +163,7 @@ class GitHubConnector(
         }
 
     suspend fun cloneRepoToProjects(repo: GitHubRepo): Result<String> = withContext(Dispatchers.IO) {
-        if (!engine.canExecuteProot()) return@withContext Result.failure(IllegalStateException("Extract Ubuntu first"))
+        if (!engine.canExecuteProot()) return@withContext Result.failure(IllegalStateException("Extract ZX Linux first"))
         val token = prefs.githubToken.value
         val authedUrl = if (token.isNotBlank() && repo.cloneUrl.startsWith("https://")) {
             repo.cloneUrl.replaceFirst("https://", "https://$token@")
@@ -184,7 +184,7 @@ class GitHubConnector(
 
     suspend fun pushLocalProject(projectName: String, repoName: String, commitMsg: String = "Push from ZX Linux"): Result<String> =
         withContext(Dispatchers.IO) {
-            if (!engine.canExecuteProot()) return@withContext Result.failure(IllegalStateException("Extract Ubuntu first"))
+            if (!engine.canExecuteProot()) return@withContext Result.failure(IllegalStateException("Extract ZX Linux first"))
             val token = prefs.githubToken.value
             val login = prefs.githubLogin.value
             if (token.isBlank() || login.isBlank()) {

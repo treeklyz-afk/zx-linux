@@ -162,7 +162,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(userName, color = ZXColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (ghLogin.isNotBlank()) "GitHub @$ghLogin • Local Pro" else "Offline Embedded Ubuntu",
+                        text = if (ghLogin.isNotBlank()) "GitHub @$ghLogin • Local Pro" else "Offline ZX Linux Core",
                         color = ZXColors.Green, fontSize = 11.sp, fontWeight = FontWeight.Medium
                     )
                 }
@@ -172,7 +172,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("SYSTEM & PACKAGES")
 
-        SettingsMenuRow("Ubuntu Info", "24.04 LTS • ARM64 • PRoot status", leadingContent = { UbuntuCircleBadge(32.dp) }) {
+        SettingsMenuRow("ZX Linux Info", "ARM64 Core • PRoot & package status", leadingContent = { UbuntuCircleBadge(32.dp) }) {
             scope.launch { ubuntuInfo = engine.gatherSystemInfo() }
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -303,11 +303,11 @@ fun SettingsScreen(
             onReplayOnboarding()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("Re-extract Ubuntu", "Fresh unpack bundled rootfs archive", icon = Icons.Rounded.Refresh, iconTint = ZXColors.PrimaryLight) {
+        SettingsMenuRow("Re-extract ZX Linux", "Fresh unpack bundled core archive", icon = Icons.Rounded.Refresh, iconTint = ZXColors.PrimaryLight) {
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v6.0.0 • Dark Mobile VS Code & Hot-Update", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v6.1.0 • Pure Dark Material & Termux++", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -414,7 +414,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { ubuntuInfo = null },
             containerColor = ZXColors.Surface,
-            title = { Text("Ubuntu System Info", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux System Info", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     InfoLine("OS", info.osPrettyName)
@@ -462,8 +462,8 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v6.0.0\nPure Dark • Hot-Update Edition\n\n" +
-                        "Embedded Ubuntu 24.04 LTS ARM64 with Android-safe Termux PRoot, Mobile Dark Real VS Code (code-server), hot-updateable zx1.tar Pack Hub (new features without APK updates), dedicated Deploy Hub (Telegram Bot Polling + Cloudflared Tunnel), GitHub Connector, and copyable Error Logs.",
+                    "ZX Linux v6.1.0\nPure Dark • Material & Termux++ Edition\n\n" +
+                        "Embedded ZX Linux ARM64 Core with Android-safe PRoot, safe dependency guard (uninstall inside File Manager → PKGs), Termux++ terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`), Mobile Dark Real VS Code, hot-updateable zx1.tar Pack Hub, dedicated Deploy Hub, GitHub Connector, and copyable Error Logs.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
             },

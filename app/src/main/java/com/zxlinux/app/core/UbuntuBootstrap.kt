@@ -74,9 +74,10 @@ class UbuntuBootstrap(private val context: Context) {
             context.assets.open("ubuntu/rootfs-version.txt")
                 .bufferedReader()
                 .use { it.readText().trim() }
-                .ifEmpty { "Ubuntu 24.04 LTS ARM64" }
+                .replace("Ubuntu", "ZX Linux", ignoreCase = true)
+                .ifEmpty { "ZX Linux 24.04 ARM64" }
         } catch (_: Exception) {
-            "Ubuntu 24.04 LTS ARM64"
+            "ZX Linux 24.04 ARM64"
         }
     }
 
@@ -105,8 +106,8 @@ class UbuntuBootstrap(private val context: Context) {
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = if (prootOk) "Connected to Ubuntu" else "Ubuntu Files Ready",
-                detailText = if (prootOk) "Detected • Ready (Offline)" else "PRoot missing for ${Build.SUPPORTED_ABIS.firstOrNull()}",
+                statusText = if (prootOk) "Connected to ZX Linux" else "ZX Linux Files Ready",
+                detailText = if (prootOk) "ZX Linux • Ready (Offline)" else "PRoot missing for ${Build.SUPPORTED_ABIS.firstOrNull()}",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
@@ -118,21 +119,20 @@ class UbuntuBootstrap(private val context: Context) {
             _status.value = ExtractionStatus(
                 state = UbuntuState.NOT_EXTRACTED,
                 progress = 0f,
-                statusText = "Ready to Extract Ubuntu",
+                statusText = "Ready to Extract ZX Linux",
                 detailText = "Bundled offline archive detected",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
         } else {
-            // Still create /home/zx workspace so Files, Projects, Storage work even in dev builds without rootfs asset
             ensureZxSkeleton()
             _status.value = ExtractionStatus(
                 state = UbuntuState.MISSING_BUNDLE,
                 progress = 1f,
-                statusText = "Ubuntu Workspace Ready",
-                detailText = "Rootfs bundle missing (use GitHub Actions CI build)",
-                rootfsVersion = "Ubuntu 24.04 LTS (No Bundle)",
+                statusText = "ZX Linux Workspace Ready",
+                detailText = "Core bundle missing (use GitHub Actions CI build)",
+                rootfsVersion = "ZX Linux (No Bundle)",
                 arch = archLabel,
                 prootAvailable = prootOk
             )
@@ -165,7 +165,7 @@ class UbuntuBootstrap(private val context: Context) {
             _status.value = ExtractionStatus(
                 state = UbuntuState.EXTRACTING,
                 progress = 0.02f,
-                statusText = "Preparing Ubuntu 24.04 LTS...",
+                statusText = "Preparing ZX Linux Core...",
                 detailText = "Clearing previous environment",
                 rootfsVersion = version,
                 arch = archLabel,
@@ -272,7 +272,7 @@ class UbuntuBootstrap(private val context: Context) {
                             _status.value = ExtractionStatus(
                                 state = UbuntuState.EXTRACTING,
                                 progress = frac,
-                                statusText = "Extracting Ubuntu ARM64...",
+                                statusText = "Extracting ZX Linux ARM64...",
                                 detailText = "$entryCount files unpacked • ${(frac * 100).toInt()}%",
                                 rootfsVersion = version,
                                 arch = archLabel,
@@ -336,8 +336,8 @@ class UbuntuBootstrap(private val context: Context) {
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = if (prootOk) "Connected to Ubuntu" else "Ubuntu Ready",
-                detailText = "Detected • Ready (Offline)",
+                statusText = if (prootOk) "Connected to ZX Linux" else "ZX Linux Ready",
+                detailText = "ZX Linux • Ready (Offline)",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
@@ -380,19 +380,21 @@ class UbuntuBootstrap(private val context: Context) {
         } catch (_: ErrnoException) {
         }
 
-        // DNS & hosts for when internet IS available (apt update/install)
+        // DNS & hosts for when internet IS available (apt/pkg/curl/pip/git downloads)
         val resolv = File(rootfsDir, "etc/resolv.conf")
         if (isSymlink(resolv)) resolv.delete()
         resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 2001:4860:4860::8888\n")
 
-        File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost ubuntu zx-linux\n::1 localhost ip6-localhost\n")
-        File(rootfsDir, "etc/hostname").writeText("ubuntu\n")
+        File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost zx-linux\n::1 localhost ip6-localhost\n")
+        File(rootfsDir, "etc/hostname").writeText("zx-linux\n")
 
-        // Critical PRoot fix: disable apt sandbox user switching inside fake-root PRoot
+        // Critical PRoot fix: disable apt sandbox user switching + stronger download retries
         File(rootfsDir, "etc/apt/apt.conf.d/99zx-proot").writeText(
             """
             APT::Sandbox::User "root";
-            Acquire::Retries "3";
+            Acquire::Retries "5";
+            Acquire::http::Timeout "30";
+            Acquire::https::Timeout "30";
             Dpkg::Options:: "--force-confdef";
             Dpkg::Options:: "--force-confold";
             """.trimIndent() + "\n"
@@ -408,42 +410,59 @@ class UbuntuBootstrap(private val context: Context) {
             group.appendText("zx:x:1000:\n")
         }
 
-        // Write offline /usr/local/bin/neofetch (renders exact Ubuntu ASCII swirl + real stats!)
-        val neofetchFile = File(rootfsDir, "usr/local/bin/neofetch")
-        neofetchFile.writeText(NEOFETCH_SCRIPT)
-        makeExecutable(neofetchFile)
+        ensureRuntimeHelpers()
+    }
 
-        // Write /usr/local/bin/zx-info
-        val zxInfo = File(rootfsDir, "usr/local/bin/zx-info")
-        zxInfo.writeText(ZX_INFO_SCRIPT)
-        makeExecutable(zxInfo)
+    /**
+     * Safely refreshes DNS, apt PRoot config, neofetch, zx-info, zx-desktop, zx-get,
+     * and the supercharged Termux++ `pkg` command (also upgrades existing installs automatically!).
+     */
+    fun ensureRuntimeHelpers() {
+        try {
+            File(rootfsDir, "usr/local/bin").mkdirs()
+            File(rootfsDir, "etc/apt/apt.conf.d").mkdirs()
 
-        // Write /usr/local/bin/zx-desktop (helper to launch XFCE4 + TigerVNC + noVNC when installed)
-        val zxDesktop = File(rootfsDir, "usr/local/bin/zx-desktop")
-        zxDesktop.writeText(ZX_DESKTOP_SCRIPT)
-        makeExecutable(zxDesktop)
+            val resolv = File(rootfsDir, "etc/resolv.conf")
+            if (isSymlink(resolv)) resolv.delete()
+            if (!resolv.exists() || resolv.length() < 10L) {
+                resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 2001:4860:4860::8888\n")
+            }
 
-        // Write /usr/local/bin/pkg (Termux-compatible wrapper mapping pkg -> apt-get)
-        val pkgWrapper = File(rootfsDir, "usr/local/bin/pkg")
-        pkgWrapper.writeText(
-            """
-            #!/bin/bash
-            CMD="${'$'}{1:-help}"
-            shift 2>/dev/null || true
-            case "${'$'}CMD" in
-              install|i) apt-get update && apt-get install -y "${'$'}@" ;;
-              update|up) apt-get update "${'$'}@" ;;
-              upgrade|ug) apt-get update && apt-get upgrade -y "${'$'}@" ;;
-              uninstall|remove|rm) apt-get remove -y "${'$'}@" ;;
-              search|s) apt-cache search "${'$'}@" ;;
-              show) apt-cache show "${'$'}@" ;;
-              list-installed) dpkg -l | grep '^ii' ;;
-              clean) apt-get clean && rm -rf /tmp/* ;;
-              *) echo "ZX Linux Termux-compat pkg: pkg install|update|upgrade|remove|search|list-installed|clean <pkg>" ;;
-            esac
-            """.trimIndent() + "\n"
-        )
-        makeExecutable(pkgWrapper)
+            File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost zx-linux\n::1 localhost ip6-localhost\n")
+            File(rootfsDir, "etc/hostname").writeText("zx-linux\n")
+
+            File(rootfsDir, "etc/apt/apt.conf.d/99zx-proot").writeText(
+                """
+                APT::Sandbox::User "root";
+                Acquire::Retries "5";
+                Acquire::http::Timeout "30";
+                Acquire::https::Timeout "30";
+                Dpkg::Options:: "--force-confdef";
+                Dpkg::Options:: "--force-confold";
+                """.trimIndent() + "\n"
+            )
+
+            val neofetchFile = File(rootfsDir, "usr/local/bin/neofetch")
+            neofetchFile.writeText(NEOFETCH_SCRIPT)
+            makeExecutable(neofetchFile)
+
+            val zxInfo = File(rootfsDir, "usr/local/bin/zx-info")
+            zxInfo.writeText(ZX_INFO_SCRIPT)
+            makeExecutable(zxInfo)
+
+            val zxDesktop = File(rootfsDir, "usr/local/bin/zx-desktop")
+            zxDesktop.writeText(ZX_DESKTOP_SCRIPT)
+            makeExecutable(zxDesktop)
+
+            val zxGet = File(rootfsDir, "usr/local/bin/zx-get")
+            zxGet.writeText(ZX_GET_SCRIPT)
+            makeExecutable(zxGet)
+
+            val pkgWrapper = File(rootfsDir, "usr/local/bin/pkg")
+            pkgWrapper.writeText(TERMUX_PKG_SCRIPT)
+            makeExecutable(pkgWrapper)
+        } catch (_: Exception) {
+        }
     }
 
     fun ensureZxSkeleton() {
@@ -457,7 +476,7 @@ class UbuntuBootstrap(private val context: Context) {
         if (!bashrc.exists()) {
             bashrc.writeText(
                 """
-                # ZX Linux v5.0 Default Shell Config
+                # ZX Linux v6.1 Default Shell Config
                 export TERM=xterm-256color
                 export LANG=C.UTF-8
                 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -468,6 +487,7 @@ class UbuntuBootstrap(private val context: Context) {
                 alias code='code-server'
                 alias gh-push='zx-gh-push'
                 alias apk-build='zx-apk-build'
+                alias dl='zx-get'
                 [ -f ~/.zx_github_env ] && source ~/.zx_github_env
                 PS1='\[\e[1;31m\]┌──(\[\e[1;37m\]\u@zx-linux\[\e[1;31m\])-[\[\e[1;33m\]\w\[\e[1;31m\]]\n└─\$ \[\e[0m\]'
                 """.trimIndent() + "\n"
@@ -481,13 +501,17 @@ class UbuntuBootstrap(private val context: Context) {
                 """
                 # Welcome to ZX Linux
                 
-                Your offline-ready **Ubuntu 24.04 LTS ARM64** environment bundled directly inside Android!
+                Your offline-ready **ZX Linux ARM64** environment bundled directly inside Android!
                 
-                ## Quick Commands
-                - `neofetch` — Show system stats & Ubuntu banner
-                - `zx-info` — Inspect rootfs, memory & installed toolchains
-                - `apt update && apt install python3` — Install packages (when online)
-                - `zx-desktop start` — Start full X11 XFCE4 + noVNC desktop (after installing desktop packages)
+                ## Quick Commands (Termux++)
+                - `neofetch` — Show system stats & ZX Linux banner
+                - `zx-info` — Inspect core, memory & installed toolchains
+                - `pkg install python node ffmpeg git` — Smart package installer with Termux aliases
+                - `pkg pip requests python-telegram-bot` — Install Python packages fast
+                - `pkg npm pm2 express` — Install global Node.js tools
+                - `zx-get <url> [filename]` — Resume-capable downloader to `/home/zx/Downloads`
+                - `pkg clone <repo-url>` — Clone straight into `/home/zx/Projects`
+                - `pkg fix` — Repair broken dpkg/apt locks & DNS
                 
                 ## Folders
                 - `/home/zx/Projects` — Your code projects
@@ -499,13 +523,13 @@ class UbuntuBootstrap(private val context: Context) {
         val guideNote = File(homeDir, "Documents/OfflineGuide.txt")
         if (!guideNote.exists()) {
             guideNote.writeText(
-                "ZX Linux runs Ubuntu 24.04 LTS ARM64 via PRoot completely offline.\n" +
-                    "Use the Files screen to upload/edit files, Projects to build apps,\n" +
-                    "and Toolchain Manager to install GCC, Python, Node.js, Java 21, and Git.\n"
+                "ZX Linux runs ARM64 Linux via PRoot completely offline.\n" +
+                    "Use File Manager → PKGs to uninstall dependencies safely,\n" +
+                    "Projects to build apps, and Terminal (pkg / pip / npm / zx-get) for any downloads.\n"
             )
         }
 
-        // Seed the 4 starter projects matching the mockup if Projects directory is empty
+        // Seed the starter projects if Projects directory is empty
         ProjectRepository.seedStarterProjects(projectsDir)
     }
 
@@ -561,8 +585,7 @@ class UbuntuBootstrap(private val context: Context) {
 
         private val NEOFETCH_SCRIPT = """
 #!/bin/bash
-OS="Ubuntu 24.04 LTS"
-[ -f /etc/os-release ] && OS=$(. /etc/os-release && echo "${'$'}PRETTY_NAME")
+OS="ZX Linux 24.04 ARM64"
 ARCH=$(uname -m 2>/dev/null || echo "aarch64")
 KERNEL=$(uname -r 2>/dev/null || echo "6.x-android")
 UP_RAW=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo "60")
@@ -571,34 +594,172 @@ UP_M=$(((UP_RAW % 3600) / 60))
 if [ "${'$'}UP_H" -gt 0 ]; then UPTIME="${'$'}{UP_H}h ${'$'}{UP_M}m"; else UPTIME="${'$'}{UP_M}m"; fi
 BASH_VER=$(echo "${'$'}BASH_VERSION" | cut -d'(' -f1)
 MEM_TOTAL=$(awk '/MemTotal/ {printf "%.1fG", ${'$'}2/1048576}' /proc/meminfo 2>/dev/null || echo "N/A")
-MEM_AVAIL=$(awk '/MemAvailable/ {printf "%.1fG", ${'$'}2/1048576}' /proc/meminfo 2>/dev/null || echo "0.0G")
 MEM_USED=$(awk '/MemTotal/{t=${'$'}2} /MemAvailable/{a=${'$'}2} END{if(t>0) printf "%.1fG", (t-a)/1048576; else print "N/A"}' /proc/meminfo 2>/dev/null)
 DE="ZX Built-in / XFCE"
 command -v xfce4-session >/dev/null 2>&1 && DE="XFCE 4.18"
 
 R="\033[1;31m"
-O="\033[38;5;208m"
+O="\033[1;38;5;208m"
 W="\033[1;37m"
 G="\033[1;32m"
 N="\033[0m"
 
-printf "${'$'}R            .-/+oossssoo+/-.${'$'}N          ${'$'}WOS:${'$'}N %s\n" "${'$'}OS"
-printf "${'$'}R        \`:+ssssssssssssssssss+:\`${'$'}N      ${'$'}WArch:${'$'}N %s\n" "${'$'}ARCH"
-printf "${'$'}R      -+ssssssssssssssssssyyssss+-\`${'$'}N   ${'$'}WKernel:${'$'}N %s\n" "${'$'}KERNEL"
-printf "${'$'}R    .ossssssssssssssssssd${'$'}WMMMNy${'$'}Rsssso.${'$'}N  ${'$'}WUptime:${'$'}N %s\n" "${'$'}UPTIME"
-printf "${'$'}R   /sssssssssss${'$'}WhdmmNNmmyNMMMMh${'$'}Rssssss\\${'$'}N ${'$'}WShell:${'$'}N bash %s\n" "${'$'}BASH_VER"
-printf "${'$'}R  +sssssssss${'$'}Whm${'$'}Ry${'$'}WMMNmdyyyyydmN${'$'}Rsssssss+${'$'}N ${'$'}WDE:${'$'}N %s\n" "${'$'}DE"
-printf "${'$'}R /ssssssss${'$'}Whm${'$'}Ryd${'$'}WMMMMMMMmh${'$'}Rss${'$'}Wdm${'$'}Rsssssss\\${'$'}N ${'$'}WWM:${'$'}N Xfwm4 / ZX\n"
-printf "${'$'}R.ossssssss${'$'}Wmy${'$'}Rsss${'$'}WMMM${'$'}Rssssssss${'$'}WhN${'$'}Rssssso.${'$'}N ${'$'}WMemory:${'$'}N %s / %s\n" "${'$'}MEM_USED" "${'$'}MEM_TOTAL"
-printf "${'$'}R+ssssssss${'$'}WmN${'$'}Rssss${'$'}WMMM${'$'}Rssssssss${'$'}WNm${'$'}Rssssss+${'$'}N\n"
-printf "${'$'}R.ossssssss${'$'}Wmy${'$'}Rsss${'$'}WMMM${'$'}Rssssssss${'$'}WhN${'$'}Rssssso.${'$'}N\n"
-printf "${'$'}R \\ssssssss${'$'}Whm${'$'}Ryd${'$'}WMMMMMMMmh${'$'}Rss${'$'}Wdm${'$'}Rsssssss/${'$'}N\n"
-printf "${'$'}R  +sssssssss${'$'}Whm${'$'}Ry${'$'}WMMNmdyyyyydmN${'$'}Rsssssss+${'$'}N\n"
-printf "${'$'}R   \\sssssssssss${'$'}WhdmmNNmmyNMMMMh${'$'}Rssssss/${'$'}N\n"
-printf "${'$'}R    .ossssssssssssssssssd${'$'}WMMMNy${'$'}Rsssso.${'$'}N\n"
-printf "${'$'}R      -+sssssssssssssssssyyyssss+-\`${'$'}N\n"
-printf "${'$'}R        \`:+ssssssssssssssssss+:\`${'$'}N\n"
-printf "${'$'}R            .-/+oossssoo+/-.${'$'}N\n"
+printf "${'$'}O  ███████╗██╗  ██╗${'$'}N   ${'$'}WOS:${'$'}N %s\n" "${'$'}OS"
+printf "${'$'}O  ╚══███╔╝╚██╗██╔╝${'$'}N   ${'$'}WArch:${'$'}N %s\n" "${'$'}ARCH"
+printf "${'$'}R    ███╔╝  ╚███╔╝${'$'}N    ${'$'}WKernel:${'$'}N %s\n" "${'$'}KERNEL"
+printf "${'$'}R   ███╔╝   ██╔██╗${'$'}N    ${'$'}WUptime:${'$'}N %s\n" "${'$'}UPTIME"
+printf "${'$'}O  ███████╗██╔╝ ██╗${'$'}N   ${'$'}WShell:${'$'}N bash %s\n" "${'$'}BASH_VER"
+printf "${'$'}O  ╚══════╝╚═╝  ╚═╝${'$'}N   ${'$'}WDE:${'$'}N %s\n" "${'$'}DE"
+printf "   ${'$'}GZX Linux Termux++${'$'}N   ${'$'}WMemory:${'$'}N %s / %s\n" "${'$'}MEM_USED" "${'$'}MEM_TOTAL"
+printf "   ${'$'}WType 'pkg help' for supercharged installs & downloads${'$'}N\n"
+        """.trimIndent() + "\n"
+
+        private val ZX_GET_SCRIPT = """
+#!/bin/bash
+URL="${'$'}1"
+OUT_NAME="${'$'}2"
+if [ -z "${'$'}URL" ]; then
+    echo "Usage: zx-get <url> [filename]"
+    echo "Downloads with resume + progress bar into /home/zx/Downloads"
+    exit 1
+fi
+mkdir -p /home/zx/Downloads
+if [ -n "${'$'}OUT_NAME" ]; then
+    DEST="/home/zx/Downloads/${'$'}OUT_NAME"
+else
+    BASE=$(basename "${'$'}URL" | cut -d'?' -f1)
+    [ -z "${'$'}BASE" ] && BASE="download_$(date +%s)"
+    DEST="/home/zx/Downloads/${'$'}BASE"
+fi
+echo "==> Downloading to ${'$'}DEST ..."
+if command -v curl >/dev/null 2>&1; then
+    curl -fSL -C - --retry 3 --progress-bar "${'$'}URL" -o "${'$'}DEST"
+elif command -v wget >/dev/null 2>&1; then
+    wget -c --show-progress "${'$'}URL" -O "${'$'}DEST"
+else
+    python3 -c "import urllib.request, sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "${'$'}URL" "${'$'}DEST"
+fi
+echo "[OK] Saved: ${'$'}DEST ($(du -h "${'$'}DEST" | cut -f1))"
+        """.trimIndent() + "\n"
+
+        private val TERMUX_PKG_SCRIPT = """
+#!/bin/bash
+CMD="${'$'}{1:-help}"
+shift 2>/dev/null || true
+
+fix_apt() {
+    rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock 2>/dev/null || true
+    dpkg --configure -a 2>/dev/null || true
+    if [ ! -s /etc/resolv.conf ]; then
+        printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /etc/resolv.conf
+    fi
+}
+
+expand_aliases() {
+    OUT=()
+    for p in "${'$'}@"; do
+        case "${'$'}p" in
+            python|python3) OUT+=(python3 python3-pip python3-venv) ;;
+            node|nodejs) OUT+=(nodejs npm) ;;
+            clang|gcc|c++|g++) OUT+=(build-essential gcc g++) ;;
+            java|jdk|openjdk) OUT+=(openjdk-21-jdk) ;;
+            android|apk) OUT+=(openjdk-21-jdk aapt apksigner gradle zipalign) ;;
+            golang|go) OUT+=(golang-go) ;;
+            rust) OUT+=(rustc cargo) ;;
+            php) OUT+=(php-cli php-curl php-mbstring php-xml) ;;
+            ruby) OUT+=(ruby-full) ;;
+            sqlite) OUT+=(sqlite3) ;;
+            openssh|ssh) OUT+=(openssh-client) ;;
+            termux-tools|utils) OUT+=(curl wget jq zip unzip nano vim-tiny htop tmux tree file less rsync xz-utils make) ;;
+            yt-dlp)
+                echo "==> Installing yt-dlp..."
+                command -v pip3 >/dev/null 2>&1 && pip3 install -U --break-system-packages yt-dlp || zx-get https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp yt-dlp && chmod +x /home/zx/Downloads/yt-dlp && mv -f /home/zx/Downloads/yt-dlp /usr/local/bin/yt-dlp
+                continue ;;
+            *) OUT+=("${'$'}p") ;;
+        esac
+    done
+    echo "${'$'}{OUT[@]}"
+}
+
+case "${'$'}CMD" in
+    install|i|add)
+        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg install <package...>"; exit 1; }
+        fix_apt
+        PKGS=( $(expand_aliases "${'$'}@") )
+        if [ ${'$'}{#PKGS[@]} -gt 0 ]; then
+            if [ -z "$(ls -A /var/lib/apt/lists 2>/dev/null)" ]; then
+                apt-get update
+            fi
+            echo "==> Installing: ${'$'}{PKGS[*]}"
+            apt-get install -y "${'$'}{PKGS[@]}" || { apt-get update && apt-get install -y "${'$'}{PKGS[@]}"; }
+        fi
+        ;;
+    pip)
+        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg pip <python-pkg...>"; exit 1; }
+        if ! command -v pip3 >/dev/null 2>&1; then
+            fix_apt && apt-get update && apt-get install -y python3-pip
+        fi
+        pip3 install --break-system-packages -U "${'$'}@"
+        ;;
+    npm)
+        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg npm <npm-pkg...>"; exit 1; }
+        if ! command -v npm >/dev/null 2>&1; then
+            fix_apt && apt-get update && apt-get install -y nodejs npm
+        fi
+        npm install -g "${'$'}@"
+        ;;
+    dl|get|download)
+        zx-get "${'$'}@"
+        ;;
+    clone)
+        [ -z "${'$'}1" ] && { echo "Usage: pkg clone <git-url>"; exit 1; }
+        mkdir -p /home/zx/Projects && cd /home/zx/Projects && git clone "${'$'}@"
+        ;;
+    update|up)
+        fix_apt && apt-get update "${'$'}@"
+        ;;
+    upgrade|ug)
+        fix_apt && apt-get update && apt-get upgrade -y "${'$'}@"
+        ;;
+    uninstall|remove|rm)
+        echo "Note: You can also uninstall safely inside File Manager -> PKGs!"
+        fix_apt && apt-get remove -y "${'$'}@"
+        ;;
+    search|s)
+        apt-cache search "${'$'}@"
+        ;;
+    show|info)
+        apt-cache show "${'$'}@"
+        ;;
+    list-installed|list)
+        dpkg -l | grep '^ii' | awk '{printf "%-28s %s\n", ${'$'}2, ${'$'}3}'
+        ;;
+    fix|repair)
+        fix_apt
+        echo "nameserver 8.8.8.8" > /etc/resolv.conf
+        echo "nameserver 1.1.1.1" >> /etc/resolv.conf
+        apt-get update && apt-get -f install -y
+        echo "[OK] Package system & DNS repaired!"
+        ;;
+    clean)
+        apt-get clean && apt-get autoremove -y && rm -rf /tmp/* /var/cache/apt/archives/*.deb
+        echo "[OK] Cache cleaned!"
+        ;;
+    *)
+        echo "=== ZX Linux Termux++ Package & Download Manager ==="
+        echo "  pkg install <pkg...>    Install any Linux/Termux package (auto aliases!)"
+        echo "  pkg pip <pkg...>        Install Python packages (pip3)"
+        echo "  pkg npm <pkg...>        Install global Node.js packages"
+        echo "  pkg dl <url> [name]     Download any file to /home/zx/Downloads"
+        echo "  pkg clone <git-url>     Clone repo into /home/zx/Projects"
+        echo "  pkg update / upgrade    Update & upgrade all packages"
+        echo "  pkg search <query>      Search available packages"
+        echo "  pkg list-installed      Show installed packages"
+        echo "  pkg fix                 Repair dpkg/apt locks & DNS"
+        echo "  pkg clean               Clean cache to free storage"
+        echo "  Aliases: python, node, gcc, java, android, go, rust, php, ruby, ffmpeg, sqlite, yt-dlp, termux-tools"
+        ;;
+esac
         """.trimIndent() + "\n"
 
         private val ZX_INFO_SCRIPT = """

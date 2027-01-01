@@ -177,7 +177,7 @@ fun DesktopScreen(
     }
 
     var deskCmdInput by remember { mutableStateOf("") }
-    var deskTermOutput by remember { mutableStateOf("zx@ubuntu:~$ Ready\nRun neofetch, python3, git, cloudflared, or ls.\n") }
+    var deskTermOutput by remember { mutableStateOf("zx@zx-linux:~$ Ready\nRun neofetch, pkg, python3, git, cloudflared, or ls.\n") }
     var deskFilesPath by remember { mutableStateOf(engine.bootstrap.homeDir.absolutePath) }
 
     fun openDeskWindow(type: DesktopWindowType) {
@@ -298,7 +298,7 @@ fun DesktopScreen(
                     else -> {
                         Image(
                             painter = painterResource(id = R.drawable.desktop_wallpaper),
-                            contentDescription = "Ubuntu Wallpaper",
+                            contentDescription = "ZX Linux Wallpaper",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -327,7 +327,7 @@ fun DesktopScreen(
                                 Text("Applications", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Text(
-                                text = if (ghUser != null) "gh:@${ghUser!!.login}" else "zx@ubuntu",
+                                text = if (ghUser != null) "gh:@${ghUser!!.login}" else "zx@zx-linux",
                                 color = if (ghUser != null) ZXColors.PrimaryLight else Color(0xFFE4E4E7),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace
@@ -381,7 +381,7 @@ fun DesktopScreen(
                             val winTitle = when (openWindow) {
                                 DesktopWindowType.GITHUB -> "GitHub Connector"
                                 DesktopWindowType.FILES -> "Files — ${deskFilesPath.removePrefix(engine.bootstrap.rootfsDir.absolutePath).ifEmpty { "/" }}"
-                                DesktopWindowType.TERMINAL -> "Terminal — zx@ubuntu"
+                                DesktopWindowType.TERMINAL -> "Terminal — zx@zx-linux"
                                 DesktopWindowType.SYSTEM -> "System & Server Monitor"
                                 DesktopWindowType.BROWSER -> "Localhost Web Preview"
                                 DesktopWindowType.TRASH -> "Trash"
@@ -666,8 +666,8 @@ fun DesktopScreen(
                                                             if (c.isNotEmpty()) {
                                                                 deskCmdInput = ""
                                                                 scope.launch {
-                                                                    val res = if (engine.canExecuteProot()) engine.runCommandOnce(c) else "Extract Ubuntu ARM64 first."
-                                                                    deskTermOutput = (deskTermOutput + "\nzx@ubuntu:~$ $c\n$res\n").takeLast(4000)
+                                                                    val res = if (engine.canExecuteProot()) engine.runCommandOnce(c) else "Extract ZX Linux ARM64 first."
+                                                                    deskTermOutput = (deskTermOutput + "\nzx@zx-linux:~$ $c\n$res\n").takeLast(4000)
                                                                 }
                                                             }
                                                         }),
@@ -680,8 +680,8 @@ fun DesktopScreen(
                                                             if (c.isNotEmpty()) {
                                                                 deskCmdInput = ""
                                                                 scope.launch {
-                                                                    val res = if (engine.canExecuteProot()) engine.runCommandOnce(c) else "Extract Ubuntu ARM64 first."
-                                                                    deskTermOutput = (deskTermOutput + "\nzx@ubuntu:~$ $c\n$res\n").takeLast(4000)
+                                                                    val res = if (engine.canExecuteProot()) engine.runCommandOnce(c) else "Extract ZX Linux ARM64 first."
+                                                                    deskTermOutput = (deskTermOutput + "\nzx@zx-linux:~$ $c\n$res\n").takeLast(4000)
                                                                 }
                                                             }
                                                         },
@@ -696,7 +696,7 @@ fun DesktopScreen(
                                         DesktopWindowType.SYSTEM -> {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
-                                                    "Ubuntu PRoot: ${if (engine.canExecuteProot()) "Ready (ARM64)" else "Not active"}",
+                                                    "ZX Linux PRoot: ${if (engine.canExecuteProot()) "Ready (ARM64)" else "Not active"}",
                                                     color = if (engine.canExecuteProot()) ZXColors.Green else ZXColors.Amber,
                                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                                 )
@@ -820,7 +820,7 @@ fun DesktopScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.RocketLaunch, null, tint = ZXColors.Primary, modifier = Modifier.size(22.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Full Ubuntu Desktop", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
+                            Text("Full ZX Linux Desktop", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
                             Text(
                                 text = if (x11Installed) "Tap to launch X11 XFCE4 + noVNC" else "GitHub, VS Code & Terminal ready • Tap for X11",
                                 fontSize = 10.sp, color = ZXColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis

@@ -27,7 +27,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -64,7 +66,9 @@ import androidx.compose.ui.unit.sp
 import com.zxlinux.app.core.FileNode
 import com.zxlinux.app.core.FileRepository
 import com.zxlinux.app.core.ProjectRepository
+import com.zxlinux.app.core.ToolItem
 import com.zxlinux.app.core.UbuntuEngine
+import com.zxlinux.app.core.ZxPackManager
 import com.zxlinux.app.ui.components.ZXPrimaryButton
 import com.zxlinux.app.ui.theme.ZXColors
 import kotlinx.coroutines.launch
@@ -73,6 +77,7 @@ import kotlinx.coroutines.launch
 fun FilesScreen(
     engine: UbuntuEngine,
     fileRepo: FileRepository,
+    zxPackManager: ZxPackManager? = null,
     initialPath: String = "/home/zx",
     refreshSignal: Int = 0,
     onBack: () -> Unit,
@@ -83,6 +88,7 @@ fun FilesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val showHidden by engine.prefs.showHiddenFiles.collectAsState()
+    val tools by engine.tools.collectAsState()
 
     var currentPath by remember(initialPath) { mutableStateOf(initialPath) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -90,6 +96,9 @@ fun FilesScreen(
     var items by remember { mutableStateOf<List<FileNode>>(emptyList()) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showTopMenu by remember { mutableStateOf(false) }
+    var showPackagesDialog by remember { mutableStateOf(false) }
+    var confirmRemoveTool by remember { mutableStateOf<ToolItem?>(null) }
+    var confirmRemovePack by remember { mutableStateOf(false) }
 
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
@@ -128,12 +137,18 @@ fun FilesScreen(
                 }) {
                     Icon(Icons.Rounded.ArrowBackIosNew, "Back", tint = ZXColors.TextPrimary, modifier = Modifier.size(20.dp))
                 }
-                Icon(Icons.Rounded.Folder, null, tint = Color(0xFF60A5FA), modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.Folder, null, tint = ZXColors.Primary, modifier = Modifier.size(26.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Files", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
+                Text("File Manager", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    scope.launch { engine.probeAllTools() }
+                    showPackagesDialog = true
+                }) {
+                    Icon(Icons.Rounded.Extension, "Manage Packages", tint = ZXColors.PrimaryLight)
+                }
                 IconButton(onClick = {
                     searchOpen = !searchOpen
                     if (!searchOpen) query = ""
@@ -153,6 +168,14 @@ fun FilesScreen(
                         onDismissRequest = { showTopMenu = false },
                         modifier = Modifier.background(ZXColors.SurfaceElevated)
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Manage Packages (Uninstall)", color = ZXColors.PrimaryLight) },
+                            onClick = {
+                                showTopMenu = false
+                                scope.launch { engine.probeAllTools() }
+                                showPackagesDialog = true
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(if (showHidden) "Hide dotfiles" else "Show hidden files", color = ZXColors.TextPrimary) },
                             onClick = { showTopMenu = false; engine.prefs.setShowHiddenFiles(!showHidden) }
@@ -196,29 +219,55 @@ fun FilesScreen(
             )
         }
 
-        // Path Breadcrumb Bar
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = ZXColors.Surface,
-            border = BorderStroke(1.dp, ZXColors.CardBorder),
+        // Path Breadcrumb Bar + Quick Packages Uninstall Pill
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = ZXColors.Surface,
+                border = BorderStroke(1.dp, ZXColors.CardBorder),
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Rounded.ChevronRight, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = currentPath,
-                    color = ZXColors.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.ChevronRight, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = currentPath,
+                        color = ZXColors.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = ZXColors.SurfaceVariant,
+                border = BorderStroke(1.dp, ZXColors.Primary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        scope.launch { engine.probeAllTools() }
+                        showPackagesDialog = true
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.Extension, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(15.dp))
+                    Text("PKGs", color = ZXColors.PrimaryLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -470,6 +519,167 @@ fun FilesScreen(
             dismissButton = {
                 TextButton(onClick = { editingFile = null }) {
                     Text("Close", color = ZXColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showPackagesDialog) {
+        val packStatus = zxPackManager?.status?.collectAsState()?.value
+        val installedTools = tools.filter { it.installed }
+        AlertDialog(
+            onDismissRequest = { showPackagesDialog = false },
+            containerColor = ZXColors.Surface,
+            title = { Text("Installed Packages", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (packStatus?.installed == true) {
+                        item(key = "zx1_pack") {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ZXColors.SurfaceVariant,
+                                border = BorderStroke(1.dp, ZXColors.Primary.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "zx1.tar Mega Pack",
+                                            color = ZXColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            "v${packStatus.installedVersion.ifBlank { "6.1.0" }} • Real VS Code, gh, CF & tools",
+                                            color = ZXColors.TextSecondary,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    IconButton(onClick = { confirmRemovePack = true }) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Uninstall zx1.tar", tint = ZXColors.Red)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (installedTools.isEmpty() && packStatus?.installed != true) {
+                        item {
+                            Text(
+                                "No extra dependencies installed yet.",
+                                color = ZXColors.TextMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    } else {
+                        items(installedTools, key = { it.id }) { tool ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ZXColors.SurfaceVariant,
+                                border = BorderStroke(1.dp, ZXColors.CardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(tool.name, color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            tool.installedVersion.ifBlank { tool.subtitle },
+                                            color = ZXColors.Green,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { confirmRemoveTool = tool }) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Uninstall ${tool.name}", tint = ZXColors.Red)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPackagesDialog = false }) {
+                    Text("Done", color = ZXColors.PrimaryLight, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    confirmRemoveTool?.let { tool ->
+        AlertDialog(
+            onDismissRequest = { confirmRemoveTool = null },
+            containerColor = ZXColors.Surface,
+            title = { Text("Uninstall ${tool.name}?", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This removes ${tool.name} from ZX Linux to free up storage. You can reinstall it anytime from Toolchain or Terminal.",
+                    color = ZXColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = tool
+                    confirmRemoveTool = null
+                    scope.launch {
+                        Toast.makeText(context, "Uninstalling ${target.name}...", Toast.LENGTH_SHORT).show()
+                        val ok = engine.removeTool(target)
+                        Toast.makeText(
+                            context,
+                            if (ok) "${target.name} uninstalled" else "Could not uninstall ${target.name}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) { Text("Uninstall", color = ZXColors.Red, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveTool = null }) {
+                    Text("Cancel", color = ZXColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (confirmRemovePack && zxPackManager != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRemovePack = false },
+            containerColor = ZXColors.Surface,
+            title = { Text("Uninstall zx1.tar Pack?", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Removes Real VS Code, gh CLI, Cloudflared, and zx1.tar markers. Python/Deploy features will lock again until you reinstall zx1.tar.",
+                    color = ZXColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemovePack = false
+                    scope.launch {
+                        val ok = zxPackManager.uninstallPack()
+                        Toast.makeText(
+                            context,
+                            if (ok) "zx1.tar uninstalled" else "Uninstall failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) { Text("Uninstall", color = ZXColors.Red, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemovePack = false }) {
+                    Text("Cancel", color = ZXColors.TextSecondary)
                 }
             }
         )

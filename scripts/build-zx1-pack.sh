@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# ZX Linux v6.0.0 — Build `zx1.tar` Hot-Update Mega Pack (ARM64, XZ-compressed)
+# ZX Linux v6.1.0 — Build `zx1.tar` Hot-Update Mega Pack (ARM64, XZ-compressed)
 # Download target: ~110–200 MB | Unpacked size: ~650 MB – 1 GB of REAL tools!
 #
 # Bundles:
@@ -231,7 +231,7 @@ chmod 0755 "$STAGE/usr/local/bin/zx-apk-build"
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.0.0) ==="
+echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.1.0) ==="
 chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/bin/code-server 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/lib/node 2>/dev/null || true
@@ -300,9 +300,9 @@ fi
 for c in code-server gh cloudflared python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
     command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
 done
-echo "zx1=v6.0.0" > /etc/zx1_installed
+echo "zx1=v6.1.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar v6.0.0 installed, Dark Mobile VS Code seeded & temp cache cleaned! ==="
+echo "=== zx1.tar v6.1.0 installed, Dark Mobile VS Code seeded & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
@@ -312,7 +312,7 @@ echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 cat > "$STAGE/manifest.json" <<EOF
 {
   "pack": "zx1",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "arch": "arm64",
   "ubuntu": "24.04",
   "unpacked_mb": ${UNPACKED_MB},
@@ -373,7 +373,7 @@ EOF
 
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
-version=6.0.0
+version=6.1.0
 arch=arm64
 ubuntu=24.04
 unpacked_mb=${UNPACKED_MB}
@@ -384,4 +384,4 @@ EOF
 echo "==> Compressing $OUT_PATH with XZ (-5 -T0) for max ratio & fast download..."
 XZ_OPT="-5 -T0" tar -cJf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar v6.0.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
+echo "==> zx1.tar v6.1.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
