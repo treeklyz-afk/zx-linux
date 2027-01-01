@@ -75,18 +75,26 @@ curl -fsSL --retry 4 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/
 chmod 0755 "$STAGE/usr/local/bin/yt-dlp"
 
 FF_URL="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz"
+FF_OK=0
 if curl -fsSL --retry 3 --max-time 90 "$FF_URL" -o "$WORK_DIR/ffmpeg.tar.xz" 2>/dev/null; then
-    tar -xJf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
-    FF_BIN="$(find "$WORK_DIR" -type f -name 'ffmpeg' | head -n 1)"
-    FP_BIN="$(find "$WORK_DIR" -type f -name 'ffprobe' | head -n 1)"
-    if [[ -n "$FF_BIN" ]]; then cp -f "$FF_BIN" "$STAGE/usr/local/bin/ffmpeg" && chmod 0755 "$STAGE/usr/local/bin/ffmpeg"; fi
-    if [[ -n "$FP_BIN" ]]; then cp -f "$FP_BIN" "$STAGE/usr/local/bin/ffprobe" && chmod 0755 "$STAGE/usr/local/bin/ffprobe"; fi
+    if tar -tJf "$WORK_DIR/ffmpeg.tar.xz" >/dev/null 2>&1; then
+        tar -xJf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
+        FF_BIN="$(find "$WORK_DIR" -type f -name 'ffmpeg' | head -n 1)"
+        FP_BIN="$(find "$WORK_DIR" -type f -name 'ffprobe' | head -n 1)"
+        if [[ -n "$FF_BIN" ]]; then cp -f "$FF_BIN" "$STAGE/usr/local/bin/ffmpeg" && chmod 0755 "$STAGE/usr/local/bin/ffmpeg" && FF_OK=1; fi
+        if [[ -n "$FP_BIN" ]]; then cp -f "$FP_BIN" "$STAGE/usr/local/bin/ffprobe" && chmod 0755 "$STAGE/usr/local/bin/ffprobe"; fi
+    else
+        echo "    WARN: johnvansickle returned non-xz content (likely rate-limit/HTML), falling back to BtbN GitHub..."
+    fi
     rm -f "$WORK_DIR/ffmpeg.tar.xz"
 else
     echo "    WARN: johnvansickle unreachable, trying BtbN GitHub ffmpeg-arm64..."
+fi
+if [[ "$FF_OK" -eq 0 ]]; then
     FF_GH="$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest 2>/dev/null \
         | jq -r '.assets[] | select(.name | test("linuxarm64-gpl\\.tar\\.xz$")) | .browser_download_url' | head -n 1 || true)"
     if [[ -n "$FF_GH" && "$FF_GH" != "null" ]]; then
+        echo "    $FF_GH"
         curl -fsSL --retry 3 "$FF_GH" -o "$WORK_DIR/ffmpeg.tar.xz"
         tar -xJf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
         FF_BIN="$(find "$WORK_DIR" -type f -path '*/bin/ffmpeg' | head -n 1)"
