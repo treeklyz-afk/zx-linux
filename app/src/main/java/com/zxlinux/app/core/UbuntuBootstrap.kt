@@ -480,6 +480,26 @@ class UbuntuBootstrap(private val context: Context) {
                 f.writeText(body)
                 makeExecutable(f)
             }
+
+            // Deploy bundled ZX Studio backend & offline localhost dashboard from APK assets
+            val studioShare = File(rootfsDir, "usr/local/share/zx-studio")
+            studioShare.mkdirs()
+            try {
+                context.assets.open("studio/index.html").use { inp ->
+                    File(studioShare, "index.html").outputStream().use { out -> inp.copyTo(out) }
+                }
+            } catch (_: Exception) {
+            }
+            listOf("zx-studio", "zx-hyperframes", "zx-whisper", "zx-blender", "zx-workflow").forEach { sName ->
+                try {
+                    val dst = File(rootfsDir, "usr/local/bin/$sName")
+                    context.assets.open("studio/$sName").use { inp ->
+                        dst.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                    makeExecutable(dst)
+                } catch (_: Exception) {
+                }
+            }
         } catch (_: Exception) {
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Update
@@ -317,6 +318,56 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f),
                 onClick = onOpenDeployHub
             )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // ZX Studio — 3D Cartoon Video Studio Banner Card (always accessible offline!)
+        ZXCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = Color(0xFF8B5CF6).copy(alpha = 0.72f),
+            backgroundColor = Color(0xFF130D24),
+            onClick = { onNavigateSub(SubScreen.ZX_STUDIO) },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF8B5CF6), ZXColors.Primary)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.MovieCreation, "ZX Studio", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ZX Studio • 3D Video", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Blender • HyperFrames • FFmpeg • Whisper • Localhost GUI",
+                        color = Color(0xFFC4B5FD),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    "OPEN",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF8B5CF6))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))

@@ -77,6 +77,7 @@ import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
+import com.zxlinux.app.ui.screens.ZXStudioScreen
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
 import androidx.compose.ui.platform.LocalContext
@@ -280,7 +281,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v6.2.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v6.3.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -396,15 +397,22 @@ private fun ZXLinuxRoot(
                             onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                             onSwitchToBuiltInEditor = { activeSubScreen = SubScreen.CODE_EDITOR }
                         )
+                        SubScreen.ZX_STUDIO -> ZXStudioScreen(
+                            engine = app.engine,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
+                        )
                         SubScreen.PACK_HUB -> PackHubScreen(
                             zxPackManager = app.zxPackManager,
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onRunModuleCommand = { mod ->
-                                if (mod.id == "vscode") {
-                                    activeSubScreen = SubScreen.REAL_VSCODE
-                                } else {
-                                    activeSubScreen = SubScreen.TERMINAL
-                                    app.engine.sendCommand(mod.command)
+                                when (mod.id) {
+                                    "vscode" -> activeSubScreen = SubScreen.REAL_VSCODE
+                                    "studio" -> activeSubScreen = SubScreen.ZX_STUDIO
+                                    else -> {
+                                        activeSubScreen = SubScreen.TERMINAL
+                                        app.engine.sendCommand(mod.command)
+                                    }
                                 }
                             }
                         )
@@ -512,7 +520,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v6.2.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v6.3.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

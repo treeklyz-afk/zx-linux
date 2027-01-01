@@ -16,7 +16,8 @@ enum class SubScreen {
     CODE_EDITOR,
     REAL_VSCODE,
     PACK_HUB,
-    DEPLOY_HUB
+    DEPLOY_HUB,
+    ZX_STUDIO
 }
 
 enum class UbuntuState {

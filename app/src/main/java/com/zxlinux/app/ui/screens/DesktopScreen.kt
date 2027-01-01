@@ -359,6 +359,9 @@ fun DesktopScreen(
                                 DesktopShortcutIcon("VS Code", Icons.Rounded.Code, ZXColors.Blue) {
                                     onNavigateSub(SubScreen.REAL_VSCODE)
                                 }
+                                DesktopShortcutIcon("ZX Studio", Icons.Rounded.RocketLaunch, Color(0xFF8B5CF6)) {
+                                    onNavigateSub(SubScreen.ZX_STUDIO)
+                                }
                                 DesktopShortcutIcon("Monitor", Icons.Rounded.Memory, ZXColors.Red) {
                                     openDeskWindow(DesktopWindowType.SYSTEM)
                                 }

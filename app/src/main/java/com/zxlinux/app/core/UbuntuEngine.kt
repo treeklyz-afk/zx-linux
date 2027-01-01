@@ -833,6 +833,32 @@ class UbuntuEngine(
                 sizeHint = "~120 MB"
             ),
             ToolItem(
+                id = "blender",
+                name = "Blender 3D",
+                subtitle = "3D Characters, Scenes & Rendering",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "blender",
+                versionCmd = "blender --version",
+                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing blender python3-pil",
+                removeCmd = "apt-get remove -y blender blender-data",
+                colorHex = 0xFFF97316,
+                shortBadge = "3D",
+                sizeHint = "~248 MB"
+            ),
+            ToolItem(
+                id = "whisper",
+                name = "Whisper AI",
+                subtitle = "Voice-to-Text SRT Captions",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "whisper",
+                versionCmd = "whisper --help",
+                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing python3-pip ffmpeg && pip3 install --break-system-packages -U openai-whisper",
+                removeCmd = "pip3 uninstall -y --break-system-packages openai-whisper",
+                colorHex = 0xFF8B5CF6,
+                shortBadge = "AI",
+                sizeHint = "~160 MB"
+            ),
+            ToolItem(
                 id = "sqlite",
                 name = "SQLite3",
                 subtitle = "Embedded SQL Database",

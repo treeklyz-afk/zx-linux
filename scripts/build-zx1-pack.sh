@@ -132,7 +132,7 @@ skip = {
     "perl", "perl-modules-5.38"
 }
 roots = [
-    "python3", "python3-minimal", "libpython3-stdlib", "python3-pip", "python3-requests", "python3-urllib3", "python3-certifi",
+    "python3", "python3-minimal", "libpython3-stdlib", "python3-pip", "python3-pil", "python3-requests", "python3-urllib3", "python3-certifi",
     "git", "git-man", "liberror-perl",
     "curl", "wget", "aria2", "jq", "zip", "unzip", "nano", "vim-tiny",
     "htop", "tmux", "tree", "file", "less", "rsync", "xz-utils", "make",
@@ -143,7 +143,7 @@ roots = [
 selected = {}
 queue = list(roots)
 visited = set()
-MAX_PKGS = 110
+MAX_PKGS = 118
 
 def parse_deps(raw):
     out = []
@@ -185,7 +185,13 @@ if ok_count < 20:
     raise SystemExit(f"Too few .deb packages downloaded ({ok_count})!")
 PY
 
-echo "==> 6/6 Writing ZX automation scripts, Dark Mobile VS Code config & manifest.json..."
+echo "==> 6/6 Writing ZX Studio, automation scripts, Dark Mobile VS Code config & manifest.json..."
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+mkdir -p "$STAGE/usr/local/share/zx-studio"
+cp -f "$REPO_ROOT/scripts/studio/"* "$STAGE/usr/local/bin/"
+chmod 0755 "$STAGE/usr/local/bin/zx-studio" "$STAGE/usr/local/bin/zx-hyperframes" "$STAGE/usr/local/bin/zx-whisper" "$STAGE/usr/local/bin/zx-blender" "$STAGE/usr/local/bin/zx-workflow"
+cp -f "$REPO_ROOT/app/src/main/assets/studio/index.html" "$STAGE/usr/local/share/zx-studio/index.html"
 
 cat > "$STAGE/usr/local/bin/code-server" <<'EOF'
 #!/bin/bash
@@ -260,8 +266,8 @@ chmod 0755 "$STAGE/usr/local/bin/zx-apk-build"
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.2.0) ==="
-chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/yt-dlp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
+echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.3.0) ==="
+chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/yt-dlp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-studio /usr/local/bin/zx-hyperframes /usr/local/bin/zx-whisper /usr/local/bin/zx-blender /usr/local/bin/zx-workflow /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/bin/code-server 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/lib/node 2>/dev/null || true
 dpkg --configure -a 2>/dev/null || true
@@ -326,12 +332,12 @@ if [ -f /var/cache/zx1/manifest.json ]; then
     cp -f /var/cache/zx1/manifest.json /etc/zx1_manifest.json
 fi
 
-for c in code-server gh cloudflared yt-dlp ffmpeg aria2c python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
+for c in code-server gh cloudflared yt-dlp ffmpeg aria2c zx-studio zx-hyperframes zx-whisper zx-workflow python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
     command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
 done
-echo "zx1=v6.2.0" > /etc/zx1_installed
+echo "zx1=v6.3.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar v6.2.0 installed, yt-dlp/ffmpeg ready & temp cache cleaned! ==="
+echo "=== zx1.tar v6.3.0 installed, ZX Studio/HyperFrames/Whisper ready & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
@@ -341,12 +347,19 @@ echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 cat > "$STAGE/manifest.json" <<EOF
 {
   "pack": "zx1",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "arch": "arm64",
   "ubuntu": "24.04",
   "unpacked_mb": ${UNPACKED_MB},
   "built": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
   "modules": [
+    {
+      "id": "studio",
+      "name": "ZX Studio (3D Cartoon Video)",
+      "description": "Mobile localhost GUI: HyperFrames, FFmpeg, Whisper & Blender workflow",
+      "command": "zx-studio 8550",
+      "category": "Studio"
+    },
     {
       "id": "vscode",
       "name": "Real VS Code (Dark Mobile)",
@@ -362,9 +375,23 @@ cat > "$STAGE/manifest.json" <<EOF
       "category": "Media"
     },
     {
+      "id": "hyperframes",
+      "name": "HyperFrames + Whisper + Workflow",
+      "description": "Render animated MP4 scenes & SRT voice captions offline",
+      "command": "zx-whisper --help | head -n 5 && command -v zx-hyperframes zx-workflow",
+      "category": "Video"
+    },
+    {
+      "id": "blender",
+      "name": "Blender 3D (ARM64 CLI/GUI)",
+      "description": "Check status or 1-tap install Blender 4.0 ARM64 (~248 MB)",
+      "command": "zx-blender version",
+      "category": "3D"
+    },
+    {
       "id": "python",
-      "name": "Python 3.12 + pip + requests",
-      "description": "Run scripts, video bots, APIs & Telegram polling bots",
+      "name": "Python 3.12 + pip + Pillow",
+      "description": "Run scripts, video bots, HyperFrames, APIs & Telegram polling bots",
       "command": "python3 --version && pip3 --version",
       "category": "Runtime"
     },
@@ -390,17 +417,10 @@ cat > "$STAGE/manifest.json" <<EOF
       "category": "Build"
     },
     {
-      "id": "gh_sync",
-      "name": "GitHub Workspace Sync",
-      "description": "Pull latest updates across all git repos in /home/zx/Projects",
-      "command": "zx-gh-sync",
-      "category": "Automation"
-    },
-    {
       "id": "termux_check",
       "name": "Termux-Compat Toolkit",
       "description": "Verify yt-dlp, ffmpeg, aria2c, curl, wget, jq, zip, nano, ssh, htop, tmux",
-      "command": "for c in yt-dlp ffmpeg aria2c python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
+      "command": "for c in zx-studio zx-hyperframes zx-whisper zx-workflow yt-dlp ffmpeg aria2c python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
       "category": "System"
     }
   ]
@@ -409,15 +429,15 @@ EOF
 
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
-version=6.2.0
+version=6.3.0
 arch=arm64
 ubuntu=24.04
 unpacked_mb=${UNPACKED_MB}
-tools=code-server,yt-dlp,ffmpeg,ffprobe,aria2c,gh,cloudflared,python3,pip3,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
+tools=zx-studio,zx-hyperframes,zx-whisper,zx-blender,zx-workflow,code-server,yt-dlp,ffmpeg,ffprobe,aria2c,gh,cloudflared,python3,pip3,python3-pil,git,curl,wget,jq,zip,unzip,nano,vim,htop,tmux,tree,file,less,rsync,xz,make,ssh,ca-certificates
 built=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 EOF
 
 echo "==> Compressing $OUT_PATH with XZ (-5 -T0) for max ratio & fast download..."
 XZ_OPT="-5 -T0" tar -cJf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar v6.2.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
+echo "==> zx1.tar v6.3.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
