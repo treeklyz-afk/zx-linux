@@ -14,7 +14,9 @@ enum class SubScreen {
     FILES,
     TOOLCHAIN,
     CODE_EDITOR,
-    REAL_VSCODE
+    REAL_VSCODE,
+    PACK_HUB,
+    DEPLOY_HUB
 }
 
 enum class UbuntuState {
@@ -170,6 +172,14 @@ data class GitHubRepo(
     val updatedAt: String
 )
 
+data class ZxPackModule(
+    val id: String,
+    val name: String,
+    val description: String,
+    val command: String,
+    val category: String = "Tool"
+)
+
 data class ZxPackStatus(
     val isInstalling: Boolean = false,
     val progress: Float = 0f,
@@ -178,7 +188,12 @@ data class ZxPackStatus(
     val totalBytes: Long = 0L,
     val speedText: String = "",
     val error: String? = null,
-    val installed: Boolean = false
+    val installed: Boolean = false,
+    val installedVersion: String = "",
+    val latestTag: String = "",
+    val updateAvailable: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val modules: List<ZxPackModule> = emptyList()
 )
 
 data class TunnelStatus(

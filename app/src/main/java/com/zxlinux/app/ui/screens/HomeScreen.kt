@@ -33,8 +33,11 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
@@ -91,6 +94,8 @@ fun HomeScreen(
     onOpenProInfo: () -> Unit,
     onExtractUbuntu: () -> Unit,
     onNavigateSub: (SubScreen) -> Unit,
+    onOpenPackHub: () -> Unit,
+    onOpenDeployHub: () -> Unit,
     onOpenCodeEditor: () -> Unit,
     onQuickToolClick: (ToolItem) -> Unit
 ) {
@@ -286,17 +291,43 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // One-Tap zx1.tar Tool Pack Card (Python3 + Git + Cloudflared)
-        if (!packStatus.installed || packStatus.isInstalling) {
+        // Pack Hub & Deploy Hub Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            QuickActionCard(
+                title = if (packStatus.updateAvailable) "Pack Hub • New!" else "Pack Hub",
+                subtitle = when {
+                    packStatus.isInstalling -> "${(packStatus.progress * 100).toInt()}% downloading..."
+                    packStatus.updateAvailable -> "Hot-update ${packStatus.latestTag}"
+                    packStatus.installed -> "v${packStatus.installedVersion.ifBlank { "6.0" }} • Modules"
+                    else -> "Install zx1.tar"
+                },
+                icon = if (packStatus.updateAvailable) Icons.Rounded.Update else Icons.Rounded.CloudDownload,
+                accent = if (packStatus.installed) ZXColors.Green else ZXColors.Primary,
+                modifier = Modifier.weight(1f),
+                onClick = onOpenPackHub
+            )
+            QuickActionCard(
+                title = "Deploy Hub",
+                subtitle = if (packStatus.installed) "Bots & Tunnel" else "Locked • zx1.tar",
+                icon = if (packStatus.installed) Icons.Rounded.RocketLaunch else Icons.Rounded.Lock,
+                accent = if (packStatus.installed) Color(0xFF229ED9) else ZXColors.Amber,
+                modifier = Modifier.weight(1f),
+                onClick = onOpenDeployHub
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // One-Tap zx1.tar Tool Pack Card (Hot-Updateable Pack Hub entry)
+        if (!packStatus.installed || packStatus.isInstalling || packStatus.updateAvailable) {
             ZXCard(
                 modifier = Modifier.fillMaxWidth(),
-                borderColor = ZXColors.Primary.copy(alpha = 0.6f),
-                backgroundColor = Color(0xFF190C08),
-                onClick = {
-                    if (!packStatus.isInstalling) {
-                        zxPackManager.startDownloadAndInstall()
-                    }
-                },
+                borderColor = if (packStatus.updateAvailable) ZXColors.GreenBorder.copy(alpha = 0.7f) else ZXColors.Primary.copy(alpha = 0.65f),
+                backgroundColor = if (packStatus.updateAvailable) Color(0xFF071B16) else Color(0xFF190C08),
+                onClick = onOpenPackHub,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
@@ -307,17 +338,30 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ZXColors.Primary.copy(alpha = 0.2f)),
+                            .background((if (packStatus.updateAvailable) ZXColors.Green else ZXColors.Primary).copy(alpha = 0.2f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.CloudDownload, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(20.dp))
+                        Icon(
+                            if (packStatus.updateAvailable) Icons.Rounded.Update else Icons.Rounded.CloudDownload,
+                            null,
+                            tint = if (packStatus.updateAvailable) ZXColors.Green else ZXColors.PrimaryLight,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Download zx1.tar v5.0", color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (packStatus.isInstalling) packStatus.message
-                            else "Real VS Code • gh • Cloudflared • 85 PKGs (~700MB unpacked)",
-                            color = ZXColors.PrimaryLight,
+                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.0",
+                            color = ZXColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when {
+                                packStatus.isInstalling -> packStatus.message
+                                packStatus.updateAvailable -> "Hot-update features without reinstalling APK (${packStatus.latestTag})"
+                                else -> "Unlock Dark Mobile VS Code, Python, Bots & Deploy"
+                            },
+                            color = if (packStatus.updateAvailable) ZXColors.Green else ZXColors.PrimaryLight,
                             fontSize = 10.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -337,13 +381,13 @@ fun HomeScreen(
                         )
                     } else {
                         Text(
-                            "GET",
+                            if (packStatus.updateAvailable) "UPDATE" else "OPEN",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(ZXColors.Primary)
+                                .background(if (packStatus.updateAvailable) ZXColors.Green else ZXColors.Primary)
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -361,11 +405,12 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // Background Server Service Card
+        // Background Server Service Card (tapping opens Deploy Hub)
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
             borderColor = if (serviceRunning) ZXColors.GreenBorder.copy(alpha = 0.6f) else ZXColors.CardBorder,
             backgroundColor = if (serviceRunning) Color(0xFF071B16) else ZXColors.Surface,
+            onClick = onOpenDeployHub,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
         ) {
             Row(
@@ -394,9 +439,10 @@ fun HomeScreen(
                     }
                     Text(
                         text = if (serviceRunning) {
-                            if (activePorts.isEmpty()) "Active • $uptimeLabel"
+                            if (activePorts.isEmpty()) "Active • $uptimeLabel • Tap for Deploy Hub"
                             else "${activePorts.joinToString { ":${it.port}" }} • $uptimeLabel"
-                        } else "Keep Telegram bots & servers live",
+                        } else if (packStatus.installed) "Tap to manage bots & Cloudflared tunnel"
+                        else "Locked • Install zx1.tar first",
                         fontSize = 10.sp,
                         color = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
                         maxLines = 1,
@@ -438,7 +484,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 2×2 GRID LAYOUT for Tools with crisp rich icon cards (as requested!)
+        // 2×2 GRID LAYOUT for Tools with crisp rich icon cards + strict zx1.tar lock badge!
         gridTools.chunked(2).forEach { rowPair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -447,6 +493,7 @@ fun HomeScreen(
                 rowPair.forEach { tool ->
                     GridToolCard(
                         tool = tool,
+                        packInstalled = packStatus.installed,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (tool.id == "vscode") {
@@ -510,22 +557,25 @@ private fun QuickActionCard(
 @Composable
 private fun GridToolCard(
     tool: ToolItem,
+    packInstalled: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val isLocked = !packInstalled && tool.id in setOf("vscode", "python3", "cloudflared", "git")
     val title = when (tool.id) {
-        "vscode" -> "VS Code Editor"
+        "vscode" -> "Real VS Code"
         "python3" -> "Python 3"
         "cloudflared" -> "Cloudflared"
         "git" -> "Git VCS"
         else -> tool.name
     }
     val sub = when {
-        tool.id == "vscode" -> "Built-in IDE"
+        isLocked -> "Locked • zx1.tar"
+        tool.id == "vscode" -> "Dark Mobile IDE"
         tool.installed -> tool.installedVersion.ifEmpty { "Ready" }
         else -> tool.subtitle
     }
-    val isReady = tool.id == "vscode" || tool.installed
+    val isReady = !isLocked && (tool.id == "vscode" || tool.installed)
 
     Surface(
         modifier = modifier
@@ -536,11 +586,31 @@ private fun GridToolCard(
         color = ZXColors.Surface,
         border = BorderStroke(
             1.dp,
-            if (isReady) Color(tool.colorHex).copy(alpha = 0.55f) else ZXColors.CardBorder
+            when {
+                isLocked -> ZXColors.Amber.copy(alpha = 0.4f)
+                isReady -> Color(tool.colorHex).copy(alpha = 0.55f)
+                else -> ZXColors.CardBorder
+            }
         )
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            if (isReady) {
+            if (isLocked) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(ZXColors.Amber.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = "Locked",
+                        tint = ZXColors.Amber,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            } else if (isReady) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -555,13 +625,13 @@ private fun GridToolCard(
             ) {
                 BrandToolIcon(
                     toolId = tool.id,
-                    accentColor = Color(tool.colorHex),
+                    accentColor = if (isLocked) ZXColors.TextMuted else Color(tool.colorHex),
                     size = 42.dp
                 )
                 Column {
                     Text(
                         text = title,
-                        color = ZXColors.TextPrimary,
+                        color = if (isLocked) ZXColors.TextSecondary else ZXColors.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -569,7 +639,11 @@ private fun GridToolCard(
                     )
                     Text(
                         text = sub,
-                        color = if (isReady) ZXColors.Green else ZXColors.TextSecondary,
+                        color = when {
+                            isLocked -> ZXColors.Amber
+                            isReady -> ZXColors.Green
+                            else -> ZXColors.TextSecondary
+                        },
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

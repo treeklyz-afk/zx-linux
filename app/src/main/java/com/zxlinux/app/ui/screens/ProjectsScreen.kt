@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Terminal
@@ -61,6 +62,7 @@ import com.zxlinux.app.ui.theme.ZXColors
 @Composable
 fun ProjectsScreen(
     projectRepo: ProjectRepository,
+    packInstalled: Boolean = true,
     onRunProject: (ProjectItem) -> Unit,
     onBrowseProject: (linuxPath: String) -> Unit
 ) {
@@ -123,8 +125,18 @@ fun ProjectsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(projects, key = { it.path }) { proj ->
+                val locked = !packInstalled && (
+                    proj.iconKey != "bash" ||
+                        proj.runCmd.contains("python") ||
+                        proj.runCmd.contains("node ") ||
+                        proj.runCmd.contains("bot.py") ||
+                        proj.runCmd.contains("http.server") ||
+                        proj.runCmd.contains("gradle") ||
+                        proj.runCmd.contains("zx-apk-build")
+                    )
                 ProjectCard(
                     project = proj,
+                    locked = locked,
                     onClick = { detailProject = proj },
                     onRun = { onRunProject(proj) }
                 )
@@ -286,6 +298,7 @@ fun ProjectsScreen(
 @Composable
 private fun ProjectCard(
     project: ProjectItem,
+    locked: Boolean = false,
     onClick: () -> Unit,
     onRun: () -> Unit
 ) {
@@ -300,7 +313,7 @@ private fun ProjectCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = ZXColors.Surface,
-        border = BorderStroke(1.dp, ZXColors.CardBorder),
+        border = BorderStroke(1.dp, if (locked) ZXColors.Amber.copy(alpha = 0.4f) else ZXColors.CardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -337,8 +350,8 @@ private fun ProjectCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${project.templateType} • ${project.sizeLabel}",
-                    color = ZXColors.TextSecondary,
+                    text = if (locked) "Install zx1.tar to run • ${project.sizeLabel}" else "${project.templateType} • ${project.sizeLabel}",
+                    color = if (locked) ZXColors.Amber else ZXColors.TextSecondary,
                     fontSize = 12.sp
                 )
             }
@@ -348,13 +361,13 @@ private fun ProjectCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ZXColors.Primary.copy(alpha = 0.2f))
+                    .background(if (locked) ZXColors.Amber.copy(alpha = 0.16f) else ZXColors.Primary.copy(alpha = 0.2f))
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "Run ${project.name}",
-                    tint = ZXColors.PrimaryLight,
-                    modifier = Modifier.size(28.dp)
+                    imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                    contentDescription = if (locked) "Locked — install zx1.tar" else "Run ${project.name}",
+                    tint = if (locked) ZXColors.Amber else ZXColors.PrimaryLight,
+                    modifier = Modifier.size(if (locked) 21.dp else 28.dp)
                 )
             }
         }

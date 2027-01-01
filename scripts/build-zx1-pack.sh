@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # ==============================================================================
-# ZX Linux v5.0.0 — Build `zx1.tar` Mega Tool Pack (ARM64, XZ-compressed)
-# Download target: ~110–185 MB | Unpacked size: ~650 MB – 1 GB of REAL tools!
+# ZX Linux v6.0.0 — Build `zx1.tar` Hot-Update Mega Pack (ARM64, XZ-compressed)
+# Download target: ~110–200 MB | Unpacked size: ~650 MB – 1 GB of REAL tools!
 #
 # Bundles:
 #   1. Real VS Code (`code-server` ARM64 official release) -> /usr/local/lib/code-server
@@ -12,7 +12,8 @@ set -euo pipefail
 #   4. Full Termux-equivalent Ubuntu 24.04 ARM64 .deb suite:
 #      python3, git, curl, wget, jq, zip, unzip, nano, vim-tiny, htop, tmux,
 #      tree, file, less, rsync, xz-utils, openssh-client, ca-certificates, make
-#   5. Automation scripts: zx-vscode, zx-gh-push, zx-gh-sync, zx-apk-build
+#   5. Automation scripts: zx-vscode (Dark Mobile), zx-gh-push, zx-gh-sync, zx-apk-build
+#   6. Hot-update `manifest.json` with dynamic module cards for Pack Hub!
 # ==============================================================================
 
 OUT_PATH="${1:-dist/zx1.tar}"
@@ -155,7 +156,7 @@ if ok_count < 20:
     raise SystemExit(f"Too few .deb packages downloaded ({ok_count})!")
 PY
 
-echo "==> 5/5 Writing ZX automation scripts & wrappers..."
+echo "==> 5/5 Writing ZX automation scripts, Dark Mobile VS Code config & manifest.json..."
 
 cat > "$STAGE/usr/local/bin/code-server" <<'EOF'
 #!/bin/bash
@@ -168,10 +169,11 @@ cat > "$STAGE/usr/local/bin/zx-vscode" <<'EOF'
 PORT="${1:-8443}"
 DIR="${2:-/home/zx}"
 pkill -f "code-server.*$PORT" >/dev/null 2>&1 || true
-mkdir -p "$DIR" /home/zx/.local/share/code-server
+mkdir -p "$DIR" /home/zx/.local/share/code-server/User
 exec /usr/local/lib/code-server/bin/code-server \
     --bind-addr "127.0.0.1:${PORT}" \
     --auth none \
+    --disable-workspace-trust \
     --disable-telemetry \
     --disable-update-check \
     "$DIR"
@@ -229,7 +231,7 @@ chmod 0755 "$STAGE/usr/local/bin/zx-apk-build"
 cat > "$STAGE/install-zx1.sh" <<'EOF'
 #!/bin/bash
 set -e
-echo "=== Installing ZX Linux Mega Pack (zx1.tar v5.0) ==="
+echo "=== Installing ZX Linux Hot-Update Mega Pack (zx1.tar v6.0.0) ==="
 chmod 0755 /usr/local/bin/cloudflared /usr/local/bin/gh /usr/local/bin/code-server /usr/local/bin/zx-vscode /usr/local/bin/zx-gh-push /usr/local/bin/zx-gh-sync /usr/local/bin/zx-apk-build 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/bin/code-server 2>/dev/null || true
 chmod 0755 /usr/local/lib/code-server/lib/node 2>/dev/null || true
@@ -240,21 +242,138 @@ if [ -d /var/cache/zx1/debs ] && ls /var/cache/zx1/debs/*.deb >/dev/null 2>&1; t
     dpkg --configure -a 2>&1 || true
 fi
 command -v update-ca-certificates >/dev/null 2>&1 && update-ca-certificates >/dev/null 2>&1 || true
+
+# Seed pure OLED Dark Mobile VS Code settings.json
+mkdir -p /home/zx/.local/share/code-server/User /home/zx/.config/code-server
+cat > /home/zx/.local/share/code-server/User/settings.json <<'JSON'
+{
+  "workbench.colorTheme": "Default Dark Modern",
+  "workbench.preferredDarkColorTheme": "Default Dark Modern",
+  "window.autoDetectColorScheme": false,
+  "window.zoomLevel": 0,
+  "editor.fontSize": 14,
+  "editor.lineHeight": 21,
+  "editor.wordWrap": "on",
+  "editor.minimap.enabled": false,
+  "editor.tabSize": 4,
+  "editor.lineNumbers": "on",
+  "editor.smoothScrolling": true,
+  "editor.cursorBlinking": "smooth",
+  "editor.bracketPairColorization.enabled": true,
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 800,
+  "security.workspace.trust.enabled": false,
+  "security.workspace.trust.startupPrompt": "never",
+  "security.workspace.trust.banner": "never",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "workbench.startupEditor": "none",
+  "workbench.layoutControl.enabled": false,
+  "workbench.tips.enabled": false,
+  "workbench.welcomePage.walkthroughs.openOnInstall": false,
+  "chat.disableAIFeatures": true,
+  "breadcrumbs.enabled": false,
+  "terminal.integrated.fontSize": 13,
+  "terminal.integrated.defaultProfile.linux": "bash",
+  "git.enableSmartCommit": true,
+  "git.autofetch": false,
+  "workbench.colorCustomizations": {
+    "editor.background": "#0A0A0E",
+    "sideBar.background": "#0D0D12",
+    "activityBar.background": "#08080C",
+    "activityBar.activeBorder": "#F97316",
+    "activityBarBadge.background": "#F97316",
+    "statusBar.background": "#101016",
+    "statusBar.foreground": "#FAFAFA",
+    "titleBar.activeBackground": "#0B0B10",
+    "tab.activeBorderTop": "#F97316",
+    "panel.background": "#08080B",
+    "button.background": "#F97316",
+    "focusBorder": "#F97316"
+  }
+}
+JSON
+
+if [ -f /var/cache/zx1/manifest.json ]; then
+    cp -f /var/cache/zx1/manifest.json /etc/zx1_manifest.json
+fi
+
 for c in code-server gh cloudflared python3 git curl wget jq zip unzip nano ssh htop tmux rsync make; do
     command -v "$c" >/dev/null 2>&1 && echo "[OK] $c ready" || echo "[--] $c missing"
 done
-echo "zx1=v5.0.0" > /etc/zx1_installed
+echo "zx1=v6.0.0" > /etc/zx1_installed
 rm -rf /var/cache/zx1/debs
-echo "=== zx1.tar v5.0.0 installed & temp cache cleaned! ==="
+echo "=== zx1.tar v6.0.0 installed, Dark Mobile VS Code seeded & temp cache cleaned! ==="
 EOF
 chmod 0755 "$STAGE/install-zx1.sh"
 
 UNPACKED_MB="$(du -sm "$STAGE" | awk '{print $1}')"
 echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 
+cat > "$STAGE/manifest.json" <<EOF
+{
+  "pack": "zx1",
+  "version": "6.0.0",
+  "arch": "arm64",
+  "ubuntu": "24.04",
+  "unpacked_mb": ${UNPACKED_MB},
+  "built": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "modules": [
+    {
+      "id": "vscode",
+      "name": "Real VS Code (Dark Mobile)",
+      "description": "OLED dark code-server tuned for phones with quick shortcut bar",
+      "command": "zx-vscode 8443 /home/zx",
+      "category": "IDE"
+    },
+    {
+      "id": "python",
+      "name": "Python 3.12 Runtime",
+      "description": "Run scripts, APIs, automation & Telegram polling bots",
+      "command": "python3 --version && which python3",
+      "category": "Runtime"
+    },
+    {
+      "id": "git",
+      "name": "Git & GitHub CLI (gh)",
+      "description": "Clone, commit, push & automate GitHub repositories",
+      "command": "git --version && gh --version",
+      "category": "Git"
+    },
+    {
+      "id": "cloudflared",
+      "name": "Cloudflared Tunnel",
+      "description": "Expose any localhost port to a free trycloudflare.com URL",
+      "command": "cloudflared --version",
+      "category": "Deploy"
+    },
+    {
+      "id": "apk_build",
+      "name": "Android APK Builder",
+      "description": "Compile Android Gradle projects directly inside Ubuntu",
+      "command": "zx-apk-build /home/zx/Projects/MyAndroidApp",
+      "category": "Build"
+    },
+    {
+      "id": "gh_sync",
+      "name": "GitHub Workspace Sync",
+      "description": "Pull latest updates across all git repos in /home/zx/Projects",
+      "command": "zx-gh-sync",
+      "category": "Automation"
+    },
+    {
+      "id": "termux_check",
+      "name": "Termux-Compat Toolkit",
+      "description": "Verify curl, wget, jq, zip, nano, vim, ssh, htop, tmux, rsync, make",
+      "command": "for c in python3 git gh cloudflared curl wget jq zip unzip nano vim.tiny htop tmux tree file less rsync xz make ssh; do command -v \$c >/dev/null && echo \"[OK] \$c\" || echo \"[--] \$c\"; done",
+      "category": "System"
+    }
+  ]
+}
+EOF
+
 cat > "$STAGE/manifest.txt" <<EOF
 pack=zx1
-version=5.0.0
+version=6.0.0
 arch=arm64
 ubuntu=24.04
 unpacked_mb=${UNPACKED_MB}
@@ -265,4 +384,4 @@ EOF
 echo "==> Compressing $OUT_PATH with XZ (-5 -T0) for max ratio & fast download..."
 XZ_OPT="-5 -T0" tar -cJf "$OUT_PATH" -C "$STAGE" .
 ls -lh "$OUT_PATH"
-echo "==> zx1.tar v5.0.0 built! (Unpacked: ~${UNPACKED_MB} MB)"
+echo "==> zx1.tar v6.0.0 built! (Unpacked: ~${UNPACKED_MB} MB)"

@@ -64,17 +64,21 @@ import com.zxlinux.app.core.ZXLinuxService
 import com.zxlinux.app.ui.components.ExtractionOverlay
 import com.zxlinux.app.ui.components.ZXBottomBar
 import com.zxlinux.app.ui.screens.CodeEditorScreen
+import com.zxlinux.app.ui.screens.DeployHubScreen
 import com.zxlinux.app.ui.screens.DesktopScreen
 import com.zxlinux.app.ui.screens.FilesScreen
 import com.zxlinux.app.ui.screens.HomeScreen
 import com.zxlinux.app.ui.screens.OnboardingScreen
+import com.zxlinux.app.ui.screens.PackHubScreen
 import com.zxlinux.app.ui.screens.ProjectsScreen
+import com.zxlinux.app.ui.screens.RealVSCodeScreen
 import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -193,9 +197,11 @@ private fun ZXLinuxRoot(
     onRestoreBackup: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val onboardingDone by app.prefs.onboardingCompleted.collectAsState()
     val extractionStatus by app.bootstrap.status.collectAsState()
     val tools by app.engine.tools.collectAsState()
+    val packStatus by app.zxPackManager.status.collectAsState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
@@ -208,6 +214,13 @@ private fun ZXLinuxRoot(
     fun triggerExtraction(force: Boolean) {
         skipExtractionOverlay = false
         scope.launch { app.bootstrap.extractIfNeeded(force = force) }
+    }
+
+    fun requirePackOrOpenHub(featureName: String): Boolean {
+        if (app.zxPackManager.isAlreadyInstalled()) return true
+        Toast.makeText(context, "Install zx1.tar first to unlock $featureName", Toast.LENGTH_SHORT).show()
+        activeSubScreen = SubScreen.PACK_HUB
+        return false
     }
 
     // 1. Onboarding FIRST on fresh install
@@ -266,7 +279,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v3.0.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v6.0.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -367,11 +380,32 @@ private fun ZXLinuxRoot(
                                 app.engine.sendCommand(cmd)
                             }
                         )
-                        SubScreen.REAL_VSCODE -> com.zxlinux.app.ui.screens.RealVSCodeScreen(
+                        SubScreen.REAL_VSCODE -> RealVSCodeScreen(
                             engine = app.engine,
+                            zxPackManager = app.zxPackManager,
                             workspacePath = "/home/zx",
                             onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                             onSwitchToBuiltInEditor = { activeSubScreen = SubScreen.CODE_EDITOR }
+                        )
+                        SubScreen.PACK_HUB -> PackHubScreen(
+                            zxPackManager = app.zxPackManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onRunModuleCommand = { mod ->
+                                if (mod.id == "vscode") {
+                                    activeSubScreen = SubScreen.REAL_VSCODE
+                                } else {
+                                    activeSubScreen = SubScreen.TERMINAL
+                                    app.engine.sendCommand(mod.command)
+                                }
+                            }
+                        )
+                        SubScreen.DEPLOY_HUB -> DeployHubScreen(
+                            prefs = app.prefs,
+                            zxPackManager = app.zxPackManager,
+                            botTunnelManager = app.botTunnelManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
                         )
                         SubScreen.TOOLCHAIN -> ToolchainScreen(
                             engine = app.engine,
@@ -395,15 +429,18 @@ private fun ZXLinuxRoot(
                                         if (target == SubScreen.FILES) filesInitialPath = "/home/zx"
                                         activeSubScreen = target
                                     },
+                                    onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
+                                    onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB },
                                     onOpenCodeEditor = {
-                                        if (app.zxPackManager.isRealVSCodeInstalled()) {
+                                        if (requirePackOrOpenHub("Real VS Code")) {
                                             activeSubScreen = SubScreen.REAL_VSCODE
-                                        } else {
-                                            editorFilePath = "/home/zx/Projects/PyScript/main.py"
-                                            activeSubScreen = SubScreen.CODE_EDITOR
                                         }
                                     },
                                     onQuickToolClick = { tool ->
+                                        val gated = tool.id in setOf("vscode", "python3", "cloudflared", "git")
+                                        if (gated && !requirePackOrOpenHub(tool.name)) {
+                                            return@HomeScreen
+                                        }
                                         if (tool.installed) {
                                             activeSubScreen = SubScreen.TERMINAL
                                             app.engine.sendCommand("${tool.binaryCheck} --version")
@@ -414,7 +451,18 @@ private fun ZXLinuxRoot(
                                 )
                                 NavTab.PROJECTS -> ProjectsScreen(
                                     projectRepo = app.projectRepo,
+                                    packInstalled = packStatus.installed,
                                     onRunProject = { proj ->
+                                        val needsPack = proj.iconKey != "bash" ||
+                                            proj.runCmd.contains("python") ||
+                                            proj.runCmd.contains("node ") ||
+                                            proj.runCmd.contains("bot.py") ||
+                                            proj.runCmd.contains("http.server") ||
+                                            proj.runCmd.contains("gradle") ||
+                                            proj.runCmd.contains("zx-apk-build")
+                                        if (needsPack && !requirePackOrOpenHub(proj.name)) {
+                                            return@ProjectsScreen
+                                        }
                                         if (proj.runCmd.contains("http.server") || proj.runCmd.contains("node ") || proj.runCmd.contains("bot.py")) {
                                             ZXLinuxService.start(app)
                                         }
@@ -440,7 +488,9 @@ private fun ZXLinuxRoot(
                                     onRestoreBackup = onRestoreBackup,
                                     onReextractUbuntu = { triggerExtraction(force = true) },
                                     onReplayOnboarding = { app.prefs.setOnboardingCompleted(false) },
-                                    onOpenDesktop = { activeSubScreen = SubScreen.DESKTOP }
+                                    onOpenDesktop = { activeSubScreen = SubScreen.DESKTOP },
+                                    onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
+                                    onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB }
                                 )
                             }
                         }
@@ -454,16 +504,16 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v3.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v6.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Pure Dark • Orange-Red Edition:\n\n" +
-                        "• Onboarding → Embedded Ubuntu 24.04 ARM64\n" +
-                        "• 2×2 Grid Tools with crisp vector icons\n" +
-                        "• VS Code-style Code Editor with Run button\n" +
-                        "• zx1.tar Release Pack (Python3, Git, Cloudflared)\n" +
-                        "• GitHub Account Connector on Desktop\n" +
-                        "• Telegram Bot Polling + Background Service\n" +
+                    "Pure Dark • Hot-Update Edition:\n\n" +
+                        "• Mobile-Friendly Dark Real VS Code (code-server ARM64)\n" +
+                        "• Hot-Updateable zx1.tar Pack Hub (update features without APK reinstall)\n" +
+                        "• Strict zx1.tar unlock gate for Python, Bots, VS Code & Deploy\n" +
+                        "• Dedicated Deploy Hub (Telegram Polling + Cloudflared Tunnel)\n" +
+                        "• Kali/Root Terminal with live progress bars\n" +
+                        "• Embedded Ubuntu 24.04 ARM64 + GitHub Connector\n" +
                         "• Copyable Error Log System",
                     color = ZXColors.TextSecondary,
                     fontSize = 12.sp,

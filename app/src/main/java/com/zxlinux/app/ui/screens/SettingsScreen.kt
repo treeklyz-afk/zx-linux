@@ -32,19 +32,17 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -72,7 +70,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zxlinux.app.core.BotAndTunnelManager
@@ -99,7 +96,9 @@ fun SettingsScreen(
     onRestoreBackup: () -> Unit,
     onReextractUbuntu: () -> Unit,
     onReplayOnboarding: () -> Unit,
-    onOpenDesktop: () -> Unit
+    onOpenDesktop: () -> Unit,
+    onOpenPackHub: () -> Unit,
+    onOpenDeployHub: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,9 +117,6 @@ fun SettingsScreen(
     val ghLogin by engine.prefs.githubLogin.collectAsState()
     val botStatus by botTunnelManager.botStatus.collectAsState()
     val tunnelStatus by botTunnelManager.tunnelStatus.collectAsState()
-    val botTokenPref by engine.prefs.telegramBotToken.collectAsState()
-    val botScriptPref by engine.prefs.telegramBotScript.collectAsState()
-    val botAutoRestart by engine.prefs.telegramBotAutoRestart.collectAsState()
 
     var showEditName by remember { mutableStateOf(false) }
     var tempName by remember { mutableStateOf(userName) }
@@ -132,12 +128,6 @@ fun SettingsScreen(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showErrorLogs by remember { mutableStateOf(false) }
-    var showBotDialog by remember { mutableStateOf(false) }
-    var showTunnelDialog by remember { mutableStateOf(false) }
-
-    var botTokenInput by remember(botTokenPref) { mutableStateOf(botTokenPref) }
-    var botScriptInput by remember(botScriptPref) { mutableStateOf(botScriptPref) }
-    var tunnelPortInput by remember { mutableStateOf(tunnelStatus.port.toString()) }
 
     Column(
         modifier = Modifier
@@ -187,28 +177,22 @@ fun SettingsScreen(
         }
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
-            title = "zx1.tar Tool Pack",
+            title = "zx1.tar Pack Hub",
             subtitle = when {
                 packStatus.isInstalling -> packStatus.message
-                packStatus.installed -> "Installed once • Python3, Git, Curl, SSH, Nano, jq, CF"
-                else -> "Python3 • Git • Curl • SSH • Nano • jq • Cloudflared"
+                packStatus.updateAvailable -> "Hot-update available (${packStatus.latestTag}) • No APK update!"
+                packStatus.installed -> "Installed v${packStatus.installedVersion.ifBlank { "6.0" }} • ${packStatus.modules.size} modules ready"
+                else -> "Install once to unlock VS Code, Python, Bots & Deploy"
             },
             icon = Icons.Rounded.CloudDownload,
             iconTint = ZXColors.Primary,
             trailingBadge = when {
                 packStatus.isInstalling -> "${(packStatus.progress * 100).toInt()}%"
+                packStatus.updateAvailable -> "Update!"
                 packStatus.installed -> "Installed"
-                else -> "Install"
+                else -> "Locked"
             }
-        ) {
-            if (packStatus.isInstalling) {
-                zxPackManager.cancelDownload()
-            } else if (!packStatus.installed) {
-                zxPackManager.startDownloadAndInstall()
-            } else {
-                Toast.makeText(context, "zx1.tar already installed offline!", Toast.LENGTH_SHORT).show()
-            }
-        }
+        ) { onOpenPackHub() }
         if (packStatus.isInstalling) {
             LinearProgressIndicator(
                 progress = { packStatus.progress.coerceIn(0.02f, 1f) },
@@ -217,7 +201,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(6.dp).clip(RoundedCornerShape(50))
             )
             Text(
-                text = "Tap row to cancel • Runs in background across tabs",
+                text = "Tap row to manage in Pack Hub • Runs across tabs",
                 color = ZXColors.TextMuted,
                 fontSize = 9.sp,
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
@@ -255,19 +239,31 @@ fun SettingsScreen(
 
         SettingsMenuRow(
             title = "Telegram Bot Polling",
-            subtitle = "Run Python bot.py with auto-restart",
-            icon = Icons.Rounded.SmartToy,
-            iconTint = Color(0xFF229ED9),
-            trailingBadge = if (botStatus.isRunning) "Polling" else "Idle"
-        ) { showBotDialog = true }
+            subtitle = if (packStatus.installed) "Manage bot.py in Deploy Hub" else "Install zx1.tar to unlock",
+            icon = if (packStatus.installed) Icons.Rounded.SmartToy else Icons.Rounded.Lock,
+            iconTint = if (packStatus.installed) Color(0xFF229ED9) else ZXColors.Amber,
+            trailingBadge = when {
+                !packStatus.installed -> "Locked"
+                botStatus.isRunning -> "Polling"
+                else -> "Open"
+            }
+        ) { onOpenDeployHub() }
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
             title = "Cloudflared Tunnel",
-            subtitle = if (tunnelStatus.publicUrl.isNotBlank()) tunnelStatus.publicUrl else "Expose local port with public URL",
-            icon = Icons.Rounded.Public,
-            iconTint = ZXColors.PrimaryLight,
-            trailingBadge = if (tunnelStatus.isRunning) "Live" else "Off"
-        ) { showTunnelDialog = true }
+            subtitle = when {
+                !packStatus.installed -> "Install zx1.tar to unlock"
+                tunnelStatus.publicUrl.isNotBlank() -> tunnelStatus.publicUrl
+                else -> "Expose local port with public URL in Deploy Hub"
+            },
+            icon = if (packStatus.installed) Icons.Rounded.Public else Icons.Rounded.Lock,
+            iconTint = if (packStatus.installed) ZXColors.PrimaryLight else ZXColors.Amber,
+            trailingBadge = when {
+                !packStatus.installed -> "Locked"
+                tunnelStatus.isRunning -> "Live"
+                else -> "Open"
+            }
+        ) { onOpenDeployHub() }
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
             title = "GitHub Account",
@@ -311,7 +307,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v3.0.0 • Pure Dark Orange-Red", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v6.0.0 • Dark Mobile VS Code & Hot-Update", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -332,150 +328,6 @@ fun SettingsScreen(
 
     if (showErrorLogs) {
         ErrorLogDialog(onDismiss = { showErrorLogs = false })
-    }
-
-    if (showBotDialog) {
-        AlertDialog(
-            onDismissRequest = { showBotDialog = false },
-            containerColor = ZXColors.Surface,
-            title = { Text("Telegram Bot Polling", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = botTokenInput,
-                        onValueChange = { botTokenInput = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        label = { Text("BOT_TOKEN", color = ZXColors.TextSecondary) },
-                        placeholder = { Text("123456:ABC-DEF...", color = ZXColors.TextMuted) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ZXColors.Primary,
-                            unfocusedBorderColor = ZXColors.CardBorder,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = botScriptInput,
-                        onValueChange = { botScriptInput = it },
-                        singleLine = true,
-                        label = { Text("Python Script Path", color = ZXColors.TextSecondary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ZXColors.Primary,
-                            unfocusedBorderColor = ZXColors.CardBorder,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Auto-restart on crash", color = ZXColors.TextPrimary, fontSize = 12.sp)
-                        Switch(
-                            checked = botAutoRestart,
-                            onCheckedChange = { engine.prefs.setTelegramBotAutoRestart(it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = ZXColors.Primary)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(8.dp))
-                            .background(ZXColors.BackgroundDeep).border(1.dp, ZXColors.CardBorder, RoundedCornerShape(8.dp)).padding(8.dp)
-                    ) {
-                        LazyColumn {
-                            items(botStatus.logs.ifEmpty { listOf("Status: ${botStatus.statusText}") }) { line ->
-                                Text(line, color = Color(0xFFE4E4E7), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ZXPrimaryButton(
-                            text = if (botStatus.isRunning) "Stop Bot" else "Start Polling",
-                            height = 38.dp,
-                            leadingIcon = {
-                                Icon(if (botStatus.isRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            },
-                            onClick = {
-                                if (botStatus.isRunning) botTunnelManager.stopBotPolling()
-                                else botTunnelManager.startBotPolling(botScriptInput, botTokenInput)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Bot Logs", botStatus.logs.joinToString("\n")))
-                    Toast.makeText(context, "Bot logs copied", Toast.LENGTH_SHORT).show()
-                }) { Text("Copy Logs", color = ZXColors.PrimaryLight) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBotDialog = false }) { Text("Close", color = ZXColors.TextSecondary) }
-            }
-        )
-    }
-
-    if (showTunnelDialog) {
-        AlertDialog(
-            onDismissRequest = { showTunnelDialog = false },
-            containerColor = ZXColors.Surface,
-            title = { Text("Cloudflared Local Tunnel", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Expose any localhost server port with a free public HTTPS URL (requires zx1.tar pack).",
-                        color = ZXColors.TextSecondary, fontSize = 12.sp
-                    )
-                    OutlinedTextField(
-                        value = tunnelPortInput,
-                        onValueChange = { tunnelPortInput = it.filter { ch -> ch.isDigit() }.take(5) },
-                        singleLine = true,
-                        label = { Text("Local Port", color = ZXColors.TextSecondary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ZXColors.Primary,
-                            unfocusedBorderColor = ZXColors.CardBorder,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("Status: ${tunnelStatus.statusText}", color = if (tunnelStatus.publicUrl.isNotBlank()) ZXColors.Green else ZXColors.Amber, fontSize = 11.sp)
-                    if (tunnelStatus.publicUrl.isNotBlank()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                .background(ZXColors.GreenBg).padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(tunnelStatus.publicUrl, color = ZXColors.Green, fontFamily = FontFamily.Monospace, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            Icon(Icons.Rounded.ContentCopy, "Copy URL", tint = ZXColors.Green,
-                                modifier = Modifier.size(18.dp).clickable {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("Tunnel URL", tunnelStatus.publicUrl))
-                                    Toast.makeText(context, "Tunnel URL copied", Toast.LENGTH_SHORT).show()
-                                })
-                        }
-                    }
-                    ZXPrimaryButton(
-                        text = if (tunnelStatus.isRunning) "Stop Tunnel" else "Start Tunnel",
-                        height = 40.dp,
-                        onClick = {
-                            if (tunnelStatus.isRunning) botTunnelManager.stopTunnel()
-                            else botTunnelManager.startTunnel(tunnelPortInput.toIntOrNull() ?: 8080)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showTunnelDialog = false }) { Text("Close", color = ZXColors.PrimaryLight) }
-            }
-        )
     }
 
     if (showEditorSettings) {
@@ -573,7 +425,7 @@ fun SettingsScreen(
                     InfoLine("Android", info.androidVersion)
                     InfoLine("Rootfs Size", info.rootfsSize)
                     InfoLine("PRoot", if (info.prootReady) "Ready (ARM64)" else "Unavailable")
-                    InfoLine("zx1.tar Pack", if (packStatus.installed) "Installed" else "Not yet")
+                    InfoLine("zx1.tar Pack", if (packStatus.installed) "v${packStatus.installedVersion.ifBlank { "6.0" }}" else "Locked")
                 }
             },
             confirmButton = { TextButton(onClick = { ubuntuInfo = null }) { Text("Close", color = ZXColors.PrimaryLight) } }
@@ -610,8 +462,8 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v3.0.0\nPure Dark • Orange-Red Edition\n\n" +
-                        "Embedded Ubuntu 24.04 LTS ARM64 with Android-safe Termux PRoot, VS Code-style Editor, zx1.tar release pack (Python3, Git, Cloudflared), GitHub Connector, Telegram Bot Polling, Background Service, and copyable Error Logs.",
+                    "ZX Linux v6.0.0\nPure Dark • Hot-Update Edition\n\n" +
+                        "Embedded Ubuntu 24.04 LTS ARM64 with Android-safe Termux PRoot, Mobile Dark Real VS Code (code-server), hot-updateable zx1.tar Pack Hub (new features without APK updates), dedicated Deploy Hub (Telegram Bot Polling + Cloudflared Tunnel), GitHub Connector, and copyable Error Logs.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
             },
@@ -626,9 +478,9 @@ fun SettingsScreen(
             title = { Text("Help & Troubleshooting", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "• zx1.tar Pack: Downloads Python3, Git & Cloudflared from GitHub Release and deletes temp files to save storage.\n\n" +
-                        "• Telegram Bot: Set BOT_TOKEN in Settings → Telegram Bot Polling and tap Start Polling. Background Service keeps it alive.\n\n" +
-                        "• Cloudflared: Exposes any local port (e.g. 8080) to a public trycloudflare.com URL.\n\n" +
+                    "• Pack Hub (zx1.tar): Install once to unlock Real VS Code, Python, Telegram Bots, Cloudflared & Git automation. Future updates ship via zx1.tar without reinstalling the APK!\n\n" +
+                        "• Mobile Dark VS Code: Automatically configured with Default Dark Modern, OLED black/orange colors, no Restricted Mode banner, no Copilot right panel, and touch shortcut bar.\n\n" +
+                        "• Deploy Hub: Dedicated screen for Background Service, Live Ports, Telegram Bot Polling & Cloudflared public URLs.\n\n" +
                         "• Error Logs: Open Settings → Error Logs to copy exact crash or PRoot messages.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
