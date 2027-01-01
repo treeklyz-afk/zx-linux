@@ -539,6 +539,40 @@ class ZxPackManager(
         }
     }
 
+    suspend fun uninstallPack(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            val root = engine.bootstrap.rootfsDir
+            listOf(
+                "usr/local/lib/code-server",
+                "usr/local/bin/code-server",
+                "usr/local/bin/zx-vscode",
+                "usr/local/bin/cloudflared",
+                "usr/local/bin/gh",
+                "usr/local/bin/zx-gh-push",
+                "usr/local/bin/zx-gh-sync",
+                "usr/local/bin/zx-apk-build",
+                "etc/zx1_installed",
+                "etc/zx1_manifest.json"
+            ).forEach { rel ->
+                val f = File(root, rel)
+                if (f.exists() || isSymlink(f)) engine.bootstrap.deleteRecursively(f)
+            }
+            prefs.setZxPackInstalled(false)
+            _status.value = ZxPackStatus(
+                installed = false,
+                installedVersion = "",
+                progress = 0f,
+                message = "zx1.tar removed from File Manager",
+                modules = emptyList()
+            )
+            engine.probeAllTools()
+            true
+        } catch (e: Exception) {
+            ErrorLogManager.logThrowable("zx1.tar/uninstall", e)
+            false
+        }
+    }
+
     private fun isSymlink(file: File): Boolean {
         return try {
             val lstat = Os.lstat(file.absolutePath)
