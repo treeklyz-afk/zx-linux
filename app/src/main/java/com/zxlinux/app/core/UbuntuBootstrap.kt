@@ -452,12 +452,12 @@ class UbuntuBootstrap(private val context: Context) {
         )
         dirs.forEach { File(homeDir, it).mkdirs() }
 
-        // Ensure .bashrc has crisp zx@ubuntu prompt
+        // Ensure .bashrc has crisp Root/Kali-style colored prompt & colors
         val bashrc = File(homeDir, ".bashrc")
         if (!bashrc.exists()) {
             bashrc.writeText(
                 """
-                # ZX Linux Default Shell Config
+                # ZX Linux v5.0 Default Shell Config
                 export TERM=xterm-256color
                 export LANG=C.UTF-8
                 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -465,7 +465,11 @@ class UbuntuBootstrap(private val context: Context) {
                 alias la='ls -A --color=auto'
                 alias ls='ls --color=auto'
                 alias grep='grep --color=auto'
-                PS1='\[\e[1;32m\]zx@ubuntu\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+                alias code='code-server'
+                alias gh-push='zx-gh-push'
+                alias apk-build='zx-apk-build'
+                [ -f ~/.zx_github_env ] && source ~/.zx_github_env
+                PS1='\[\e[1;31m\]┌──(\[\e[1;37m\]\u@zx-linux\[\e[1;31m\])-[\[\e[1;33m\]\w\[\e[1;31m\]]\n└─\$ \[\e[0m\]'
                 """.trimIndent() + "\n"
             )
         }

@@ -1,4 +1,4 @@
-name: Build ZX Linux APK & zx1.tar
+name: Build ZX Linux APK & zx1.tar Mega Pack
 
 on:
   push:
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v4.0.0 APK + zx1.tar Tool Pack
+    name: Build v5.0.0 APK + zx1.tar (Real VS Code Mega Pack)
     runs-on: ubuntu-latest
 
     steps:
@@ -45,10 +45,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Install native bundling tools (patchelf)
+      - name: Install native bundling tools (patchelf, xz-utils, jq)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf dpkg curl python3
+          sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils
 
       - name: Download & bundle Ubuntu 24.04 ARM64 + PRoot
         env:
@@ -60,7 +60,7 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Build zx1.tar Termux-Power Pack
+      - name: Build zx1.tar v5.0.0 Mega Pack (Real VS Code + gh + CF + 85 DEBs)
         run: |
           mkdir -p dist
           bash scripts/build-zx1-pack.sh dist/zx1.tar
@@ -68,11 +68,11 @@ jobs:
       - name: Inspect & verify built APK & zx1.tar
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v4.0.0.apk"
+          cp "$APK" "dist/ZX-Linux-Ubuntu-ARM64-v5.0.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import zipfile, gzip, io, tarfile
-          with zipfile.ZipFile("dist/ZX-Linux-Ubuntu-ARM64-v4.0.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-Ubuntu-ARM64-v5.0.0.apk") as z:
               data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
               magic = data[:2].hex()
               print("Rootfs Size:", len(data), "bytes | Magic:", magic)
@@ -86,21 +86,35 @@ jobs:
                               break
               for req in ["etc/os-release", "usr/bin/bash", "usr/bin/env"]:
                   assert req in names, f"Missing {req} inside bundled Ubuntu rootfs!"
-          with tarfile.open("dist/zx1.tar", "r:*") as zx:
+
+          with open("dist/zx1.tar", "rb") as f:
+              zx_magic = f.read(6).hex()
+          print("zx1.tar Magic:", zx_magic)
+          assert zx_magic == "fd377a585a00", f"Expected XZ magic fd377a585a00, got {zx_magic}"
+
+          with tarfile.open("dist/zx1.tar", "r:xz") as zx:
               members = zx.getnames()
-              assert "./usr/local/bin/cloudflared" in members or "usr/local/bin/cloudflared" in members, "Missing cloudflared in zx1.tar"
-              assert "./install-zx1.sh" in members or "install-zx1.sh" in members, "Missing install-zx1.sh in zx1.tar"
+              has_cs = any("code-server/bin/code-server" in m for m in members)
+              has_cf = any("usr/local/bin/cloudflared" in m for m in members)
+              has_gh = any("usr/local/bin/gh" in m for m in members)
+              has_inst = any("install-zx1.sh" in m for m in members)
               deb_count = sum(1 for m in members if m.endswith(".deb"))
-              assert deb_count >= 15, f"Expected >=15 ARM64 .deb packages in zx1.tar, got {deb_count}"
-              print(f"zx1.tar v4.0.0 verified OK! ({deb_count} ARM64 .deb packages + cloudflared)")
+              assert has_cs, "Missing Real VS Code (code-server) in zx1.tar!"
+              assert has_cf, "Missing cloudflared in zx1.tar!"
+              assert has_inst, "Missing install-zx1.sh in zx1.tar!"
+              assert deb_count >= 20, f"Expected >=20 ARM64 .deb packages, got {deb_count}"
+              print(f"zx1.tar v5.0.0 verified OK! code-server={has_cs} gh={has_gh} cloudflared={has_cf} debs={deb_count}")
+              manifest = zx.extractfile("./manifest.txt") if "./manifest.txt" in members else zx.extractfile("manifest.txt")
+              if manifest:
+                  print(manifest.read().decode("utf-8", errors="ignore"))
           PY
 
       - name: Upload APK & zx1.tar Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v4.0.0-Bundle
+          name: ZX-Linux-v5.0.0-Bundle
           path: |
-            dist/ZX-Linux-Ubuntu-ARM64-v4.0.0.apk
+            dist/ZX-Linux-Ubuntu-ARM64-v5.0.0.apk
             dist/zx1.tar
           retention-days: 30
 
@@ -108,22 +122,23 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v4.0.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v4.0.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v5.0.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v5.0.0 (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v4.0.0 — Android Studio Ready & Termux-Power Edition
+            ## ZX Linux v5.0.0 — Real VS Code & Ultimate Termux-Power Edition
 
-            ### Fixed
-            - **`zx1.tar` One-Time Background Download**: Moved to application-scoped coroutine so switching tabs NEVER cancels download; shows exact `MB / total MB (%) • MB/s` + `Cancel`, and persists `/etc/zx1_installed` so it installs ONCE and stays offline!
-            - **Toolchain Live Progress Bars**: Real streaming `apt-get` progress bars with `%`, MB downloaded, estimated package sizes, auto dpkg lock recovery, and live console log + Copy Log button.
+            ### Assets
+            - **`ZX-Linux-Ubuntu-ARM64-v5.0.0.apk`** — Compact APK (~47 MB) with embedded Ubuntu 24.04 LTS ARM64 + PRoot.
+            - **`zx1.tar`** — XZ-compressed ARM64 Mega-Pack containing **Real VS Code (`code-server`)**, **GitHub CLI (`gh`)**, **Cloudflared local tunnel**, and **~85 Ubuntu ARM64 Termux-equivalent `.deb` packages** (`python3`, `git`, `curl`, `wget`, `jq`, `zip`, `unzip`, `nano`, `vim-tiny`, `htop`, `tmux`, `tree`, `file`, `less`, `rsync`, `xz-utils`, `make`, `openssh-client`, `ca-certificates`).
 
-            ### Added
-            - **Supercharged `zx1.tar` Pack** (gzip-compressed for faster download!): `python3`, `git`, `curl`, `wget`, `jq`, `zip`, `unzip`, `nano`, `vim-tiny`, `openssh-client`, `ca-certificates`, and official `cloudflared-linux-arm64`.
-            - **Termux-Compat `pkg` Command**: `pkg install`, `pkg update`, `pkg upgrade`, `pkg remove`, `pkg search` work directly in Terminal!
-            - **Android Build Studio Support**: Added `Android Build Kit` (`openjdk-21-jdk`, `aapt`, `apksigner`, `gradle`, `zipalign`) in Toolchain + real `MyAndroidApp` Gradle/Java starter project in Projects.
-            - **Battery Optimization Exemption**: Added in Settings for uninterrupted 24/7 Telegram bots & servers on ColorOS/MIUI/OneUI.
+            ### Highlights
+            - **Real Full VS Code Inside App (`code-server` ARM64)** — Opens directly from Home, Desktop & Toolchain with Fullscreen & built-in fallback editor!
+            - **Root / Kali-Style Colored Terminal with Live `\r` Progress Bars** — Real animated download bars for `apt`, `curl`, `wget`, `pip`, `git`, `gradle`!
+            - **GitHub Automation Connector** — Connect PAT, Create New Repo, Clone, and 1-tap `↑ Push Project` + `zx-gh-push`, `zx-gh-sync`, `gh` CLI!
+            - **Android App Builder (`zx-apk-build`)** + `MyAndroidApp` Gradle template + `Android Build Kit`!
+            - **Smart Storage Optimization** — Auto-deletes downloaded `.tar`/`.deb` archives + 1-tap Optimize Storage button.
           files: |
-            dist/ZX-Linux-Ubuntu-ARM64-v4.0.0.apk
+            dist/ZX-Linux-Ubuntu-ARM64-v5.0.0.apk
             dist/zx1.tar
           generate_release_notes: false

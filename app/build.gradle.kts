@@ -12,8 +12,8 @@ android {
         applicationId = "com.zxlinux.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.0"
+        versionCode = 5
+        versionName = "5.0.0"
         resourceConfigurations += listOf("en")
 
         ndk {
@@ -87,8 +87,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
 
-    // Pure-Java tar.gz extraction with symlink & Unix permission support (no external tar binary needed)
+    // Pure-Java tar.gz / tar.xz extraction with symlink & Unix permission support
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.9")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

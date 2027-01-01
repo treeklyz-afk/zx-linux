@@ -13,7 +13,8 @@ enum class SubScreen {
     DESKTOP,
     FILES,
     TOOLCHAIN,
-    CODE_EDITOR
+    CODE_EDITOR,
+    REAL_VSCODE
 }
 
 enum class UbuntuState {

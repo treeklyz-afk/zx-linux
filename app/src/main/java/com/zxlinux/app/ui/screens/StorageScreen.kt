@@ -254,6 +254,18 @@ fun StorageScreen(
                             }
                         }
                     )
+                    ZXPrimaryButton(
+                        text = "Optimize Storage (All Caches)",
+                        height = 40.dp,
+                        onClick = {
+                            scope.launch {
+                                val freed = analyzer.cleanAptCache() + analyzer.cleanTempFiles()
+                                Toast.makeText(context, "Optimized! Freed ${ProjectRepository.formatSize(freed)}", Toast.LENGTH_SHORT).show()
+                                refreshTick++
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {

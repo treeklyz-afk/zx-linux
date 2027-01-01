@@ -367,6 +367,12 @@ private fun ZXLinuxRoot(
                                 app.engine.sendCommand(cmd)
                             }
                         )
+                        SubScreen.REAL_VSCODE -> com.zxlinux.app.ui.screens.RealVSCodeScreen(
+                            engine = app.engine,
+                            workspacePath = "/home/zx",
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onSwitchToBuiltInEditor = { activeSubScreen = SubScreen.CODE_EDITOR }
+                        )
                         SubScreen.TOOLCHAIN -> ToolchainScreen(
                             engine = app.engine,
                             zxPackManager = app.zxPackManager,
@@ -390,8 +396,12 @@ private fun ZXLinuxRoot(
                                         activeSubScreen = target
                                     },
                                     onOpenCodeEditor = {
-                                        editorFilePath = "/home/zx/Projects/PyScript/main.py"
-                                        activeSubScreen = SubScreen.CODE_EDITOR
+                                        if (app.zxPackManager.isRealVSCodeInstalled()) {
+                                            activeSubScreen = SubScreen.REAL_VSCODE
+                                        } else {
+                                            editorFilePath = "/home/zx/Projects/PyScript/main.py"
+                                            activeSubScreen = SubScreen.CODE_EDITOR
+                                        }
                                     },
                                     onQuickToolClick = { tool ->
                                         if (tool.installed) {

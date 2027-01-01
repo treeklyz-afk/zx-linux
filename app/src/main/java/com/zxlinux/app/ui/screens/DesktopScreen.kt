@@ -357,7 +357,7 @@ fun DesktopScreen(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 DesktopShortcutIcon("VS Code", Icons.Rounded.Code, ZXColors.Blue) {
-                                    onOpenFileInEditor("/home/zx/Projects/PyScript/main.py")
+                                    onNavigateSub(SubScreen.REAL_VSCODE)
                                 }
                                 DesktopShortcutIcon("Monitor", Icons.Rounded.Memory, ZXColors.Red) {
                                     openDeskWindow(DesktopWindowType.SYSTEM)
@@ -496,6 +496,52 @@ fun DesktopScreen(
                                                     }
                                                     ghStatus?.let {
                                                         Text(it, color = ZXColors.PrimaryLight, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "+ New Repo",
+                                                            color = Color.White,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(ZXColors.SurfaceElevated)
+                                                                .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    scope.launch {
+                                                                        val rName = "zx-project-${System.currentTimeMillis() % 1000}"
+                                                                        githubConnector.createRepository(rName, isPrivate = false)
+                                                                            .onSuccess { Toast.makeText(context, "Created ${it.name}", Toast.LENGTH_SHORT).show() }
+                                                                    }
+                                                                }
+                                                                .padding(vertical = 6.dp),
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        Text(
+                                                            text = "↑ Push Project",
+                                                            color = Color.White,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(ZXColors.Primary)
+                                                                .clickable {
+                                                                    val target = ghRepos.firstOrNull()?.name ?: "zx-project"
+                                                                    val proj = engine.bootstrap.projectsDir.listFiles()?.firstOrNull { it.isDirectory }?.name ?: "PyScript"
+                                                                    scope.launch {
+                                                                        githubConnector.pushLocalProject(proj, target)
+                                                                            .onSuccess { Toast.makeText(context, "Pushed $proj → $target", Toast.LENGTH_SHORT).show() }
+                                                                            .onFailure { Toast.makeText(context, "Push failed — check Error Logs", Toast.LENGTH_LONG).show() }
+                                                                    }
+                                                                }
+                                                                .padding(vertical = 6.dp),
+                                                            textAlign = TextAlign.Center
+                                                        )
                                                     }
                                                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                                         items(ghRepos, key = { it.fullName }) { repo ->

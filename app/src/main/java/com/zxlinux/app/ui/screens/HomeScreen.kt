@@ -313,10 +313,10 @@ fun HomeScreen(
                         Icon(Icons.Rounded.CloudDownload, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Download zx1.tar Pack", color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Download zx1.tar v5.0", color = ZXColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
                             text = if (packStatus.isInstalling) packStatus.message
-                            else "Python3 • Git • Curl • SSH • Nano • jq • Cloudflared",
+                            else "Real VS Code • gh • Cloudflared • 85 PKGs (~700MB unpacked)",
                             color = ZXColors.PrimaryLight,
                             fontSize = 10.sp,
                             maxLines = 1,

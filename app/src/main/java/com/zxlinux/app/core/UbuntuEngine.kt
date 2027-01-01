@@ -219,20 +219,65 @@ class UbuntuEngine(
                 activeWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
                 _shellRunning.value = true
 
-                // Print live welcome banner + neofetch immediately
-                appendLine("\u001B[1;32mzx@ubuntu\u001B[0m:\u001B[1;34m~\u001B[0m\$ neofetch")
+                // Rich Kali/Root-style colored prompt banner + neofetch
+                val bannerPrompt = if (option.asRoot) {
+                    "\u001B[1;31m┌──(\u001B[1;37mroot@zx-linux\u001B[1;31m)-[\u001B[1;33m/root\u001B[1;31m]\u001B[0m\n\u001B[1;31m└─#\u001B[0m neofetch"
+                } else {
+                    "\u001B[1;32m┌──(\u001B[1;37mzx@ubuntu\u001B[1;32m)-[\u001B[1;36m/home/zx\u001B[1;32m]\u001B[0m\n\u001B[1;32m└─$\u001B[0m neofetch"
+                }
+                appendLine(bannerPrompt)
                 activeWriter?.write("neofetch\n")
                 activeWriter?.flush()
 
-                val reader = BufferedReader(InputStreamReader(proc.inputStream))
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    appendLine(line ?: "")
+                // Chunked reader handles BOTH '\n' new lines AND '\r' live progress bars (apt, curl, wget, pip, git!)
+                val reader = InputStreamReader(proc.inputStream, Charsets.UTF_8)
+                val buf = CharArray(2048)
+                val lineBuf = StringBuilder()
+                var overwriteLast = false
+
+                fun flushLine(isCarriageReturn: Boolean) {
+                    val content = lineBuf.toString()
+                    lineBuf.clear()
+                    if (content.isEmpty() && !isCarriageReturn) {
+                        appendLine("")
+                        return
+                    }
+                    if (overwriteLast) {
+                        replaceLastLine(content)
+                    } else {
+                        appendLine(content)
+                    }
+                    overwriteLast = isCarriageReturn
                 }
+
+                var n: Int
+                while (reader.read(buf).also { n = it } != -1) {
+                    for (i in 0 until n) {
+                        when (val ch = buf[i]) {
+                            '\r' -> {
+                                if (lineBuf.isNotEmpty()) flushLine(isCarriageReturn = true)
+                                else overwriteLast = true
+                            }
+                            '\n' -> {
+                                flushLine(isCarriageReturn = false)
+                            }
+                            else -> lineBuf.append(ch)
+                        }
+                    }
+                    // Flush partial interactive prompts immediately (no trailing newline!)
+                    if (lineBuf.isNotEmpty() && (lineBuf.endsWith("$ ") || lineBuf.endsWith("# ") || lineBuf.endsWith(": ") || lineBuf.endsWith("] "))) {
+                        flushLine(isCarriageReturn = false)
+                    }
+                }
+                if (lineBuf.isNotEmpty()) flushLine(isCarriageReturn = false)
 
                 val exitCode = proc.waitFor()
                 appendLine("\u001B[90m[Ubuntu session exited with code $exitCode]\u001B[0m")
+                if (exitCode != 0) {
+                    ErrorLogManager.log("Terminal/PRoot", "Shell exited with code $exitCode")
+                }
             } catch (e: Exception) {
+                ErrorLogManager.logThrowable("Terminal/PRoot", e)
                 appendLine("\u001B[31m[PRoot error] ${e.localizedMessage}\u001B[0m", isError = true)
             } finally {
                 _shellRunning.value = false
@@ -242,11 +287,21 @@ class UbuntuEngine(
         }
     }
 
+    private fun replaceLastLine(text: String) {
+        val current = _terminalLines.value
+        if (current.isEmpty()) {
+            appendLine(text)
+            return
+        }
+        val last = current.last()
+        _terminalLines.value = current.dropLast(1) + last.copy(rawText = text)
+    }
+
     private fun looksLikeServerCommand(cmd: String): Boolean {
         val lower = cmd.lowercase()
         return listOf(
             "http.server", "npm start", "npm run dev", "node ", "flask",
-            "uvicorn", "code-server", "vncserver", "zx-desktop start", "vite", "gunicorn"
+            "uvicorn", "code-server", "zx-vscode", "vncserver", "zx-desktop start", "vite", "gunicorn", "cloudflared"
         ).any { lower.contains(it) }
     }
 
@@ -259,9 +314,9 @@ class UbuntuEngine(
         prefs.addHistoryCommand(cmd)
 
         val prompt = if (_selectedShell.value.asRoot) {
-            "\u001B[1;31mroot@ubuntu\u001B[0m:\u001B[1;34m~\u001B[0m# "
+            "\u001B[1;31m┌──(\u001B[1;37mroot@zx-linux\u001B[1;31m)\u001B[0m\n\u001B[1;31m└─#\u001B[0m "
         } else {
-            "\u001B[1;32mzx@ubuntu\u001B[0m:\u001B[1;34m~\u001B[0m\$ "
+            "\u001B[1;32m┌──(\u001B[1;37mzx@ubuntu\u001B[1;32m)\u001B[0m\n\u001B[1;32m└─$\u001B[0m "
         }
         appendLine("$prompt$cmd")
 
