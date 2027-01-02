@@ -9,6 +9,7 @@ import com.zxlinux.app.core.GitHubConnector
 import com.zxlinux.app.core.ProjectRepository
 import com.zxlinux.app.core.RemoteConfigManager
 import com.zxlinux.app.core.StorageAnalyzer
+import com.zxlinux.app.core.TermuxSessionManager
 import com.zxlinux.app.core.UbuntuBootstrap
 import com.zxlinux.app.core.UbuntuEngine
 import com.zxlinux.app.core.VideoDownloaderManager
@@ -37,6 +38,8 @@ class ZXLinuxApp : Application() {
         private set
     lateinit var remoteConfigManager: RemoteConfigManager
         private set
+    lateinit var termuxSessionManager: TermuxSessionManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -52,6 +55,7 @@ class ZXLinuxApp : Application() {
         botTunnelManager = BotAndTunnelManager(this, engine, prefs)
         videoDownloaderManager = VideoDownloaderManager(this, engine)
         remoteConfigManager = RemoteConfigManager(this)
+        termuxSessionManager = TermuxSessionManager(engine)
         bootstrap.checkState()
         zxPackManager.refreshInstalledState()
     }

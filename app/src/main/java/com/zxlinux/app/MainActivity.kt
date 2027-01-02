@@ -331,7 +331,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v7.0.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
+                    Text("v7.1.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -411,7 +411,7 @@ private fun ZXLinuxRoot(
                             onRequestUpload = onRequestUpload,
                             onOpenInTerminal = { path ->
                                 activeSubScreen = SubScreen.TERMINAL
-                                app.engine.sendCommand("cd \"$path\" && ls -la")
+                                app.termuxSessionManager.sendCommand("cd \"$path\" && ls -la")
                             },
                             onOpenFileInEditor = { path ->
                                 editorFilePath = path
@@ -425,7 +425,7 @@ private fun ZXLinuxRoot(
                             onBack = { activeSubScreen = SubScreen.FILES },
                             onRunCommand = { cmd ->
                                 activeSubScreen = SubScreen.TERMINAL
-                                app.engine.sendCommand(cmd)
+                                app.termuxSessionManager.sendCommand(cmd)
                             }
                         )
                         SubScreen.REAL_VSCODE -> RealVSCodeScreen(
@@ -462,7 +462,7 @@ private fun ZXLinuxRoot(
                                     "airgorah" -> activeSubScreen = SubScreen.AIRGORAH
                                     else -> {
                                         activeSubScreen = SubScreen.TERMINAL
-                                        app.engine.sendCommand(mod.command)
+                                        app.termuxSessionManager.sendCommand(mod.command)
                                     }
                                 }
                             }
@@ -480,7 +480,7 @@ private fun ZXLinuxRoot(
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onOpenTerminalWithCmd = { cmd ->
                                 activeSubScreen = SubScreen.TERMINAL
-                                app.engine.sendCommand(cmd)
+                                app.termuxSessionManager.sendCommand(cmd)
                             }
                         )
                         SubScreen.NONE -> {
@@ -515,7 +515,7 @@ private fun ZXLinuxRoot(
                                         }
                                         if (tool.installed) {
                                             activeSubScreen = SubScreen.TERMINAL
-                                            app.engine.sendCommand("${tool.binaryCheck} --version")
+                                            app.termuxSessionManager.sendCommand("${tool.binaryCheck} --version")
                                         } else {
                                             activeSubScreen = SubScreen.TOOLCHAIN
                                         }
@@ -539,7 +539,7 @@ private fun ZXLinuxRoot(
                                             ZXLinuxService.start(app)
                                         }
                                         activeSubScreen = SubScreen.TERMINAL
-                                        app.engine.sendCommand("cd \"/home/zx/Projects/${proj.name}\" && ${proj.runCmd}")
+                                        app.termuxSessionManager.sendCommand("cd \"/home/zx/Projects/${proj.name}\" && ${proj.runCmd}")
                                     },
                                     onBrowseProject = { path ->
                                         filesInitialPath = path
@@ -576,7 +576,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v7.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v7.1.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

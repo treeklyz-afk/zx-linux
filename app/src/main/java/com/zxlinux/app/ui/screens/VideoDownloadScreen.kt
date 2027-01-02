@@ -5,12 +5,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Cancel
@@ -50,13 +49,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,6 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zxlinux.app.core.FloatingVideoService
 import com.zxlinux.app.core.VideoDownloaderManager
 import com.zxlinux.app.core.ZXVideoAccessibilityService
@@ -108,7 +110,7 @@ private fun openAccessibilitySettings(context: Context) {
     try {
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
-        Toast.makeText(context, "Open Settings → Accessibility → ZX Linux", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Open Settings → Accessibility → ZX Video Downloader", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -133,21 +135,39 @@ fun VideoDownloadScreen(
     onOpenPackHub: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val st by videoDownloaderManager.state.collectAsState()
 
     var urlInput by remember(st.activeUrl) { mutableStateOf(st.activeUrl) }
     var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var hasAccessibility by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
 
-    fun refreshPerms() {
-        hasOverlay = Settings.canDrawOverlays(context)
-        hasAccessibility = isAccessibilityServiceEnabled(context)
+    fun refreshPermsAndStartIfReady() {
+        val ov = Settings.canDrawOverlays(context)
+        val ax = isAccessibilityServiceEnabled(context)
+        hasOverlay = ov
+        hasAccessibility = ax
         videoDownloaderManager.refreshReadiness()
         videoDownloaderManager.refreshDownloadedList()
+        if (st.floatingEnabled && ov) {
+            videoDownloaderManager.setAutoDetectOnly(ax)
+            FloatingVideoService.start(context)
+        }
+    }
+
+    // Automatically re-check permissions when user returns from Android Settings!
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermsAndStartIfReady()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
-        refreshPerms()
+        refreshPermsAndStartIfReady()
     }
 
     Column(
@@ -178,9 +198,9 @@ fun VideoDownloadScreen(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("Video Downloader", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
-                Text("Floating Overlay • YT / IG / Reels", color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                Text("YT • IG • IG Lite • TikTok • Browsers", color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
             }
-            IconButton(onClick = { refreshPerms() }, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { refreshPermsAndStartIfReady() }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Rounded.Refresh, "Refresh", tint = ZXColors.PrimaryLight, modifier = Modifier.size(20.dp))
             }
         }
@@ -192,53 +212,74 @@ fun VideoDownloadScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Floating Download Service Master Toggle Card
+            // Single-Toggle Smart Floating Downloader Card
+            val allReady = hasOverlay && hasAccessibility && st.ytdlpReady
             ZXCard(
                 modifier = Modifier.fillMaxWidth(),
-                borderColor = if (st.floatingEnabled && hasOverlay) ZXColors.Green.copy(alpha = 0.7f) else ZXColors.Primary.copy(alpha = 0.6f),
+                borderColor = when {
+                    st.floatingEnabled && hasOverlay -> ZXColors.Green.copy(alpha = 0.75f)
+                    else -> ZXColors.Primary.copy(alpha = 0.65f)
+                },
                 backgroundColor = if (st.floatingEnabled && hasOverlay) Color(0xFF071A14) else Color(0xFF170B08),
-                contentPadding = PaddingValues(12.dp)
+                contentPadding = PaddingValues(13.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (st.floatingEnabled) Brush.linearGradient(listOf(ZXColors.Green, Color(0xFF059669)))
+                                    if (st.floatingEnabled && hasOverlay) Brush.linearGradient(listOf(ZXColors.Green, Color(0xFF059669)))
                                     else Brush.linearGradient(listOf(ZXColors.Red, ZXColors.Primary))
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Layers, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Layers, null, tint = Color.White, modifier = Modifier.size(21.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Floating Download Icon", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text("Floating Download Service", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                             Text(
-                                if (st.floatingEnabled) "Active — tap icon over YouTube or Instagram"
-                                else "Turn ON to show floating button on screen",
+                                when {
+                                    st.floatingEnabled && hasOverlay && hasAccessibility -> "Active • Auto-shows on IG / IG Lite / YT / Browsers"
+                                    st.floatingEnabled && hasOverlay -> "Active • Floating on screen (enable Auto-Detect below)"
+                                    else -> "Turn ON once — auto-guides permissions"
+                                },
                                 color = ZXColors.TextSecondary,
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
                             )
                         }
                         Switch(
                             checked = st.floatingEnabled,
                             onCheckedChange = { wantOn ->
                                 if (wantOn) {
-                                    hasOverlay = Settings.canDrawOverlays(context)
-                                    if (!hasOverlay) {
-                                        Toast.makeText(context, "Allow 'Display over other apps' first!", Toast.LENGTH_LONG).show()
-                                        openOverlaySettings(context)
-                                    } else {
-                                        videoDownloaderManager.setFloatingEnabled(true)
-                                        FloatingVideoService.start(context)
-                                        Toast.makeText(context, "Floating download icon started!", Toast.LENGTH_SHORT).show()
+                                    val ov = Settings.canDrawOverlays(context)
+                                    val ax = isAccessibilityServiceEnabled(context)
+                                    hasOverlay = ov
+                                    hasAccessibility = ax
+                                    videoDownloaderManager.setFloatingEnabled(true)
+                                    when {
+                                        !ov -> {
+                                            Toast.makeText(context, "Step 1: Allow 'Display over other apps'", Toast.LENGTH_LONG).show()
+                                            openOverlaySettings(context)
+                                        }
+                                        !ax -> {
+                                            videoDownloaderManager.setAutoDetectOnly(false)
+                                            FloatingVideoService.start(context)
+                                            Toast.makeText(context, "Floating ON! Optional Step 2: Enable ZX Video Downloader in Accessibility", Toast.LENGTH_LONG).show()
+                                            openAccessibilitySettings(context)
+                                        }
+                                        else -> {
+                                            videoDownloaderManager.setAutoDetectOnly(true)
+                                            FloatingVideoService.start(context)
+                                            Toast.makeText(context, "Floating Video Downloader ON! Open IG / IG Lite / YT / Browser", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 } else {
                                     videoDownloaderManager.setFloatingEnabled(false)
                                     FloatingVideoService.stop(context)
-                                    Toast.makeText(context, "Floating download icon stopped", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Floating Video Downloader OFF", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             colors = SwitchDefaults.colors(
@@ -248,55 +289,44 @@ fun VideoDownloadScreen(
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Only show on YouTube / IG / Browsers", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Requires optional Accessibility toggle below", color = ZXColors.TextMuted, fontSize = 9.sp)
-                        }
-                        Switch(
-                            checked = st.autoDetectOnly,
-                            onCheckedChange = { only ->
-                                videoDownloaderManager.setAutoDetectOnly(only)
-                                if (st.floatingEnabled) {
-                                    FloatingVideoService.setVisible(context, !only)
-                                }
-                            }
-                        )
+                    // Compact live setup pills (tap any amber pill to fix directly!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        SetupChip("Overlay", hasOverlay) { openOverlaySettings(context) }
+                        SetupChip("Auto-Detect", hasAccessibility) { openAccessibilitySettings(context) }
+                        SetupChip("Media Pack", st.ytdlpReady) { onOpenPackHub() }
                     }
 
-                    // Permission Helper Buttons
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { openOverlaySettings(context) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(9.dp),
-                            contentPadding = PaddingValues(vertical = 7.dp, horizontal = 6.dp)
-                        ) {
-                            Icon(
-                                if (hasOverlay) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                                null,
-                                tint = if (hasOverlay) ZXColors.Green else ZXColors.Amber,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (hasOverlay) "Overlay OK" else "Allow Overlay", color = Color.White, fontSize = 10.sp, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { openAccessibilitySettings(context) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(9.dp),
-                            contentPadding = PaddingValues(vertical = 7.dp, horizontal = 6.dp)
-                        ) {
-                            Icon(
-                                if (hasAccessibility) Icons.Rounded.CheckCircle else Icons.Rounded.AccessibilityNew,
-                                null,
-                                tint = if (hasAccessibility) ZXColors.Green else Color(0xFF38BDF8),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (hasAccessibility) "Auto-Detect ON" else "Auto-Detect", color = Color.White, fontSize = 10.sp, maxLines = 1)
-                        }
-                    }
+                    // Quick tip on Instagram / IG Lite / Browser auto-fetch
+                    Text(
+                        "Browser: taps auto-read active URL & fetch formats! • Instagram / IG Lite / YouTube: tap Copy Link or Share → ZX Video Downloader to auto-fetch formats & download to /sdcard/Download/ZXVideos.",
+                        color = if (allReady) Color(0xFFA7F3D0) else ZXColors.TextMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
+                }
+            }
+
+            // Supported apps pill row
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("YouTube", "YT ReVanced", "Instagram", "IG Lite", "FB / FB Lite", "TikTok / Lite", "Chrome", "Brave", "Firefox", "Moj", "ShareChat").forEach { appName ->
+                    Text(
+                        appName,
+                        color = ZXColors.TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(ZXColors.Surface)
+                            .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
                 }
             }
 
@@ -310,18 +340,18 @@ fun VideoDownloadScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Warning, null, tint = ZXColors.Amber, modifier = Modifier.size(18.dp))
-                        Text("Install/Update zx1.tar via Pack Hub to enable yt-dlp + ffmpeg downloading.", color = Color(0xFFFDE68A), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("Tap here to install Media Tools Pack (yt-dlp + ffmpeg) — cached on SDCard.", color = Color(0xFFFDE68A), fontSize = 11.sp, modifier = Modifier.weight(1f))
                     }
                 }
             }
 
-            // Direct Link Download Box
-            Text("DOWNLOAD BY LINK (OR USE SHARE → ZX LINUX)", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            // Direct Link Box (clean single-line placeholder!)
+            Text("DOWNLOAD BY LINK", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    placeholder = { Text("https://youtube.com/... or instagram.com/...", fontSize = 11.sp, color = ZXColors.TextMuted) },
+                    placeholder = { Text("Paste video link...", fontSize = 12.sp, color = ZXColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(11.dp),
@@ -377,7 +407,6 @@ fun VideoDownloadScreen(
                 }
             }
 
-            // Progress / Status Card
             if (st.downloading || !st.error.isNullOrBlank() || st.lastSavedPath.isNotBlank()) {
                 ZXCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -433,14 +462,13 @@ fun VideoDownloadScreen(
                 }
             }
 
-            // Format & Resolution Options
-            Text("SELECT FORMAT & RESOLUTION → /sdcard/Download/ZXVideos", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("FORMATS → /sdcard/Download/ZXVideos", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             st.formats.forEach { opt ->
                 ZXCard(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         if (urlInput.isBlank()) {
-                            Toast.makeText(context, "Paste a YouTube/Instagram link first!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Paste a video link first!", Toast.LENGTH_SHORT).show()
                         } else {
                             videoDownloaderManager.startDownload(urlInput, opt)
                         }
@@ -476,14 +504,13 @@ fun VideoDownloadScreen(
                 }
             }
 
-            // Downloaded Videos History
             Spacer(Modifier.height(4.dp))
-            Text("DOWNLOADED VIDEOS (/sdcard/Download)", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SAVED VIDEOS (/sdcard/Download)", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             if (st.downloadedFiles.isEmpty()) {
                 ZXCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.FolderOpen, null, tint = ZXColors.TextMuted, modifier = Modifier.size(20.dp))
-                        Text("No downloaded videos yet. Turn ON the floating icon or paste a link above!", color = ZXColors.TextSecondary, fontSize = 11.sp)
+                        Text("No downloaded videos yet.", color = ZXColors.TextSecondary, fontSize = 11.sp)
                     }
                 }
             } else {
@@ -518,5 +545,28 @@ fun VideoDownloadScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SetupChip(label: String, ok: Boolean, onClick: () -> Unit) {
+    val c = if (ok) ZXColors.Green else ZXColors.Amber
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(c.copy(alpha = 0.14f))
+            .border(1.dp, c.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+            null,
+            tint = c,
+            modifier = Modifier.size(12.dp)
+        )
+        Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

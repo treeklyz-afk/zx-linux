@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v7.0.0 APK + Media/Deploy Packs + manifest.json
+    name: Build v7.1.0 APK + Media/Deploy Packs + manifest.json
     runs-on: ubuntu-latest
 
     steps:
@@ -59,12 +59,12 @@ jobs:
       - name: Inspect & verify APK, modular packs & manifest.json
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v7.0.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v7.1.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import json, tarfile, zipfile
 
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v7.0.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v7.1.0.apk") as z:
               names = set(z.namelist())
               assert "assets/ubuntu/termux-bootstrap-aarch64.bin" in names, "Missing Termux bootstrap inside APK!"
               assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names, "Old Ubuntu rootfs must NOT be bundled!"
@@ -95,9 +95,9 @@ jobs:
       - name: Upload APK, Packs & manifest.json Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v7.0.0-Termux-Bundle
+          name: ZX-Linux-v7.1.0-Termux-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v7.0.0.apk
+            dist/ZX-Linux-ARM64-v7.1.0.apk
             dist/zx-media.tar.xz
             dist/zx-deploy.tar.xz
             dist/manifest.json
@@ -107,14 +107,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v7.0.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v7.0.0 — Termux Native (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v7.1.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v7.1.0 — Termux Native (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v7.0.0 — Pure Termux ARM64 Edition
+            ## ZX Linux v7.1.0 — Pure Termux ARM64 Edition
 
             ### Assets
-            - **`ZX-Linux-ARM64-v7.0.0.apk`** — Lightweight APK with official **Termux ARM64 bootstrap** bundled offline (ZERO Ubuntu bloat!).
+            - **`ZX-Linux-ARM64-v7.1.0.apk`** — Lightweight APK with official **Termux ARM64 bootstrap** bundled offline (ZERO Ubuntu bloat!).
             - **`zx-media.tar.xz`** — Modular **Media Tools Pack** (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python`).
             - **`zx-deploy.tar.xz`** — Modular **Deploy Tools Pack** (`cloudflared`, `gh`, `git`, `openssh`, `python`).
             - **`manifest.json`** — Real-time remote config (Maintenance Mode, Feature Flags, Announcement Banner, Update Prompt & SHA-256 pack catalog).
@@ -126,7 +126,7 @@ jobs:
             - **YouTube Thumbnail Home UI**: Modern 16:9 thumbnail-style tool cards, **Desktop system removed**, and **Drawer menu locked** (`gesturesEnabled = false` — opens strictly on Menu tap!).
             - **Real-Time Maintenance Mode & Remote Config**: Flip `maintenance.enabled = true` in Release `manifest.json` anytime without rebuilding the APK!
           files: |
-            dist/ZX-Linux-ARM64-v7.0.0.apk
+            dist/ZX-Linux-ARM64-v7.1.0.apk
             dist/zx-media.tar.xz
             dist/zx-deploy.tar.xz
             dist/manifest.json

@@ -290,6 +290,7 @@ class FloatingPickerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        autoReadDone = false
         val mgr = (applicationContext as ZXLinuxApp).videoDownloaderManager
         handleShareIntent(intent, mgr)
     }
@@ -300,9 +301,12 @@ class FloatingPickerActivity : ComponentActivity() {
             autoReadDone = true
             val mgr = (applicationContext as ZXLinuxApp).videoDownloaderManager
             val clipUrl = readClipboardUrl(mgr)
-            if (!clipUrl.isNullOrBlank()) {
-                urlState.value = clipUrl
-                mgr.fetchFormats(clipUrl)
+            val browserUrl = intent?.getStringExtra(EXTRA_DETECTED_URL)
+                ?: ZXVideoAccessibilityService.lastDetectedUrl
+            val chosen = clipUrl ?: browserUrl?.takeIf { mgr.isSupportedVideoUrl(it) }
+            if (!chosen.isNullOrBlank()) {
+                urlState.value = chosen
+                mgr.fetchFormats(chosen)
             }
         }
     }
@@ -315,7 +319,17 @@ class FloatingPickerActivity : ComponentActivity() {
                 urlState.value = url
                 autoReadDone = true
                 mgr.fetchFormats(url)
+                return
             }
+        }
+        val detected = intent?.getStringExtra(EXTRA_DETECTED_URL)
+        if (!detected.isNullOrBlank() && mgr.isSupportedVideoUrl(detected) && urlState.value.isBlank()) {
+            // Prefer clipboard first on focus if it holds a newer video link
+            val clipHint = readClipboardUrl(mgr)
+            val target = clipHint ?: detected
+            urlState.value = target
+            autoReadDone = true
+            mgr.fetchFormats(target)
         }
     }
 
@@ -327,5 +341,9 @@ class FloatingPickerActivity : ComponentActivity() {
         } catch (_: Exception) {
             null
         }
+    }
+
+    companion object {
+        const val EXTRA_DETECTED_URL = "extra_detected_url"
     }
 }

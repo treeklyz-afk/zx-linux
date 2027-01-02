@@ -141,6 +141,16 @@ class UbuntuEngine(
         return bootstrap.isExtracted() && bootstrap.isProotAvailable()
     }
 
+    fun spawnInteractiveShellProcess(): Process {
+        bootstrap.ensureRuntimeHelpers()
+        return buildProotCommand(
+            shellPath = UbuntuBootstrap.TERMUX_PREFIX + "/bin/bash",
+            command = null,
+            workingDir = UbuntuBootstrap.TERMUX_HOME,
+            asRoot = false
+        ).start()
+    }
+
     fun selectShell(option: ShellOption) {
         _selectedShell.value = option
         prefs.setDefaultShellId(option.id)
@@ -156,8 +166,7 @@ class UbuntuEngine(
 
     fun clearTerminal() {
         _terminalLines.value = emptyList()
-        val promptPrefix = if (_selectedShell.value.asRoot) "\u001B[1;31mroot@zx-linux\u001B[0m" else "\u001B[1;32mzx@zx-linux\u001B[0m"
-        appendLine("$promptPrefix:\u001B[1;34m~\u001B[0m\$ ")
+        appendLine("\u001B[1;32m~\u001B[0m \u001B[1;37m$\u001B[0m ")
     }
 
     fun ensureShellStarted() {
@@ -190,18 +199,16 @@ class UbuntuEngine(
 
         if (!canExecuteProot()) {
             _shellRunning.value = false
-            appendLine("\u001B[1;38;5;208mZX Linux v6.1.0\u001B[0m — ARM64 Core Runtime")
+            appendLine("\u001B[1;32mTermux ARM64\u001B[0m — ZX Linux v7.1.0")
             if (!bootstrap.isExtracted()) {
-                appendLine("\u001B[33m[!]\u001B[0m ZX Linux core is not extracted yet.")
+                appendLine("\u001B[33m[!]\u001B[0m Termux bootstrap is not extracted yet.")
                 if (bootstrap.hasBundledRootfs()) {
-                    appendLine("\u001B[36mTap 'Extract ZX Linux Now' below to unpack offline.\u001B[0m")
+                    appendLine("\u001B[36mTap 'Extract Termux Now' below to unpack offline.\u001B[0m")
                 } else {
-                    appendLine("\u001B[31m[Error]\u001B[0m Bundled core archive missing in this APK.")
-                    appendLine("\u001B[90mInstall latest ZX Linux release from GitHub.\u001B[0m")
+                    appendLine("\u001B[31m[Error]\u001B[0m Bundled Termux archive missing in this APK.")
                 }
             } else if (!bootstrap.isProotAvailable()) {
-                appendLine("\u001B[31m[Error]\u001B[0m PRoot binary missing or CPU is not arm64-v8a.")
-                appendLine("\u001B[90mDetected ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}\u001B[0m")
+                appendLine("\u001B[31m[Error]\u001B[0m PRoot prefix-binder missing or CPU is not arm64-v8a.")
             }
             return
         }

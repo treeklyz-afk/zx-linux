@@ -11,7 +11,7 @@ set -euo pipefail
 # ==============================================================================
 
 OUT_DIR="${1:-dist}"
-VERSION="7.0.0"
+VERSION="7.1.0"
 RELEASE_BASE="https://github.com/treeklyz-afk/zx-linux/releases/latest/download"
 TERMUX_BASE="https://packages.termux.dev/apt/termux-main"
 WORK_DIR="$(mktemp -d -t zx-modular-XXXXXX)"
@@ -232,7 +232,7 @@ cat > "$OUT_DIR/manifest.json" <<EOF
     "toolchain": true
   },
   "update": {
-    "latest_version_code": 12,
+    "latest_version_code": 13,
     "latest_version_name": "${VERSION}",
     "apk_url": "${RELEASE_BASE}/ZX-Linux-ARM64-v${VERSION}.apk",
     "changelog": "Pure Termux ARM64 engine, clean Media/Deploy packs, SDCard persistent cache, YouTube thumbnail Home UI, Maintenance Mode & Drawer lock.",

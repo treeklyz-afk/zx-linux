@@ -4,17 +4,18 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,43 +26,53 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,14 +80,21 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zxlinux.app.ZXLinuxApp
 import com.zxlinux.app.core.AnsiParser
+import com.zxlinux.app.core.TermuxSessionInfo
+import com.zxlinux.app.core.TermuxSessionManager
 import com.zxlinux.app.core.UbuntuEngine
 import com.zxlinux.app.core.ZXLinuxService
-import com.zxlinux.app.ui.components.ZXPrimaryButton
-import com.zxlinux.app.ui.components.ZXStatusPill
-import com.zxlinux.app.ui.components.bounceClickable
-import com.zxlinux.app.ui.theme.ZXColors
+import kotlinx.coroutines.launch
 
+private val TermuxBlack = Color(0xFF000000)
+private val TermuxDrawerBg = Color(0xFF1A1A1A)
+private val TermuxDrawerCard = Color(0xFF262626)
+private val TermuxGreen = Color(0xFF4CAF50)
+private val TermuxKeyDivider = Color(0xFF2B2B2B)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TerminalScreen(
     engine: UbuntuEngine,
@@ -84,438 +102,507 @@ fun TerminalScreen(
     onExtractUbuntu: () -> Unit
 ) {
     val context = LocalContext.current
-    val lines by engine.terminalLines.collectAsState()
-    val running by engine.shellRunning.collectAsState()
-    val selectedShell by engine.selectedShell.collectAsState()
+    val app = context.applicationContext as ZXLinuxApp
+    val sessionMgr: TermuxSessionManager = app.termuxSessionManager
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    val sessions by sessionMgr.sessions.collectAsState()
+    val activeSessionId by sessionMgr.activeSessionId.collectAsState()
+    val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
     val fontSize by engine.prefs.terminalFontSize.collectAsState()
     val history by engine.prefs.commandHistory.collectAsState()
     val serviceRunning by ZXLinuxService.isRunning.collectAsState()
     val canRun = engine.canExecuteProot()
 
-    var input by remember { mutableStateOf("") }
-    var showShellMenu by remember { mutableStateOf(false) }
-    var showHistoryDialog by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val listState = rememberLazyListState()
 
+    var input by remember { mutableStateOf("") }
+    var ctrlLatched by remember { mutableStateOf(false) }
+    var altLatched by remember { mutableStateOf(false) }
+    var historyIdx by remember { mutableIntStateOf(-1) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<TermuxSessionInfo?>(null) }
+    var renameText by remember { mutableStateOf("") }
+
     LaunchedEffect(canRun) {
-        engine.ensureShellStarted()
+        sessionMgr.ensureDefaultSession()
     }
 
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) {
-            listState.animateScrollToItem(lines.size - 1)
+    LaunchedEffect(activeSession?.lines?.size, activeSessionId) {
+        val sz = activeSession?.lines?.size ?: 0
+        if (sz > 0) {
+            listState.animateScrollToItem(sz - 1)
         }
     }
 
-    fun submitCommand() {
-        val cmd = input
+    fun submitInput() {
+        val text = input
         input = ""
-        engine.sendCommand(cmd)
+        historyIdx = -1
+        if (ctrlLatched && text.length == 1) {
+            ctrlLatched = false
+            sessionMgr.sendCtrl(text[0])
+            return
+        }
+        if (ctrlLatched && text.isEmpty()) {
+            ctrlLatched = false
+            sessionMgr.sendRawInput("\u0003")
+            return
+        }
+        ctrlLatched = false
+        altLatched = false
+        sessionMgr.sendCommand(text)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ZXColors.Background)
-            .imePadding()
-    ) {
-        // Header with quick Background Service button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.ArrowBackIosNew, "Back", tint = ZXColors.TextPrimary, modifier = Modifier.size(18.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ZXColors.Primary.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Terminal, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(18.dp))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Terminal", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
-            }
-
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = if (serviceRunning) ZXColors.GreenBg else ZXColors.Surface,
-                border = BorderStroke(1.dp, if (serviceRunning) ZXColors.GreenBorder else ZXColors.CardBorder),
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .bounceClickable { ZXLinuxService.toggle(context) }
+    // Authentic Termux Left Drawer — swipe from left edge OR tap [≡] extra key!
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = TermuxDrawerBg,
+                drawerContentColor = Color.White,
+                modifier = Modifier.width(250.dp).fillMaxHeight()
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Dns,
-                        null,
-                        tint = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (serviceRunning) "BG On" else "BG Off",
-                        color = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        // Shell Selector + Status Pill
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ZXColors.Surface,
-                    border = BorderStroke(1.dp, ZXColors.CardBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showShellMenu = true }
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Drawer Top Title (matches Termux)
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF121212))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Column {
+                            Text("TERMUX", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                            Text("Sessions (${sessions.size})", color = TermuxGreen, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onBack()
+                            },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.ArrowBackIosNew, "Back to Home", tint = Color(0xFFBDBDBD), modifier = Modifier.size(16.dp))
+                        }
+                    }
+
+                    HorizontalDivider(color = TermuxKeyDivider)
+
+                    // Active Sessions List (tap to switch, long-press to rename, × to close)
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 6.dp)
+                    ) {
+                        items(sessions, key = { it.id }) { sess ->
+                            val selected = sess.id == activeSessionId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (selected) TermuxDrawerCard else Color.Transparent)
+                                    .combinedClickable(
+                                        onClick = {
+                                            sessionMgr.switchSession(sess.id)
+                                            scope.launch { drawerState.close() }
+                                        },
+                                        onLongClick = {
+                                            renameTarget = sess
+                                            renameText = sess.title
+                                        }
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (sess.running) TermuxGreen else Color(0xFF757575))
+                                )
+                                Text(
+                                    sess.title,
+                                    color = if (selected) Color.White else Color(0xFFBDBDBD),
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { sessionMgr.closeSession(sess.id) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, "Close", tint = Color(0xFF888888), modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = TermuxKeyDivider)
+
+                    // Quick Utility Row (Clear / Copy / History / Restart)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        IconButton(onClick = {
+                            sessionMgr.clearActiveSession()
+                            scope.launch { drawerState.close() }
+                        }) { Icon(Icons.Rounded.DeleteSweep, "Clear", tint = Color(0xFFCCCCCC), modifier = Modifier.size(19.dp)) }
+                        IconButton(onClick = {
+                            val all = activeSession?.lines?.joinToString("\n") { AnsiParser.stripAnsi(it.rawText) }.orEmpty()
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Termux Output", all))
+                            Toast.makeText(context, "Copied session output", Toast.LENGTH_SHORT).show()
+                        }) { Icon(Icons.Rounded.ContentCopy, "Copy", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp)) }
+                        IconButton(onClick = {
+                            showHistoryDialog = true
+                            scope.launch { drawerState.close() }
+                        }) { Icon(Icons.Rounded.History, "History", tint = Color(0xFFCCCCCC), modifier = Modifier.size(19.dp)) }
+                        IconButton(onClick = {
+                            sessionMgr.restartActiveSession()
+                            scope.launch { drawerState.close() }
+                        }) { Icon(Icons.Rounded.Refresh, "Restart", tint = Color(0xFFCCCCCC), modifier = Modifier.size(19.dp)) }
+                    }
+
+                    // Font Size Control
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Font Size", color = Color(0xFFAAAAAA), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "−",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(TermuxDrawerCard)
+                                    .clickable { engine.prefs.setTerminalFontSize((fontSize - 1f).coerceAtLeast(9f)) }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                            Text("${fontSize.toInt()}", color = TermuxGreen, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            Text(
+                                "+",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(TermuxDrawerCard)
+                                    .clickable { engine.prefs.setTerminalFontSize((fontSize + 1f).coerceAtMost(22f)) }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Authentic Termux Bottom Buttons: KEYBOARD | NEW SESSION
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                keyboard?.show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Keyboard, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("KEYBOARD", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                sessionMgr.createNewSession()
+                                scope.launch { drawerState.close() }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = TermuxDrawerCard, contentColor = Color.White),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = TermuxGreen, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("NEW SESSION", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+
+                    // Wake Lock Button (mirrors official Termux notification/drawer!)
+                    TextButton(
+                        onClick = {
+                            if (serviceRunning) {
+                                ZXLinuxService.stop(context)
+                                Toast.makeText(context, "Wake lock released", Toast.LENGTH_SHORT).show()
+                            } else {
+                                ZXLinuxService.start(context)
+                                Toast.makeText(context, "Wake lock acquired", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            if (serviceRunning) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            null,
+                            tint = if (serviceRunning) TermuxGreen else Color(0xFFCCCCCC),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = selectedShell.label,
-                            color = ZXColors.TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            if (serviceRunning) "RELEASE WAKELOCK" else "ACQUIRE WAKELOCK",
+                            color = if (serviceRunning) TermuxGreen else Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
                         )
-                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ZXColors.TextSecondary, modifier = Modifier.size(17.dp))
+                    }
+
+                    TextButton(
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onBack()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    ) {
+                        Text("← BACK TO HOME", color = Color(0xFF9E9E9E), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
-                DropdownMenu(
-                    expanded = showShellMenu,
-                    onDismissRequest = { showShellMenu = false },
-                    modifier = Modifier.background(ZXColors.SurfaceElevated)
+            }
+        }
+    ) {
+        // Pure AMOLED Black Full-Screen Termux Terminal Canvas
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(TermuxBlack)
+                .imePadding()
+        ) {
+            if (!canRun) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(20.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    engine.shellOptions.forEach { opt ->
-                        DropdownMenuItem(
-                            text = { Text(opt.label, color = ZXColors.TextPrimary) },
-                            onClick = { showShellMenu = false; engine.selectShell(opt) }
-                        )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Termux ARM64 Ready to Extract", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Unpacks official Termux bootstrap offline (~35 MB).", color = Color(0xFF9E9E9E), fontSize = 12.sp)
+                        Button(
+                            onClick = onExtractUbuntu,
+                            colors = ButtonDefaults.buttonColors(containerColor = TermuxGreen, contentColor = Color.Black)
+                        ) {
+                            Text("Extract Termux Now", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
-            }
-
-            ZXStatusPill(
-                text = if (running) "Running" else "Offline",
-                isOnline = running
-            )
-        }
-
-        // One-tap Extract ZX Linux Banner when not ready
-        if (!canRun && engine.bootstrap.hasBundledRootfs()) {
-            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                ZXPrimaryButton(
-                    text = "Extract ZX Linux Now",
-                    height = 40.dp,
-                    onClick = onExtractUbuntu,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Terminal Output Viewport
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(ZXColors.BackgroundDeep)
-                .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(14.dp))
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                items(lines, key = { it.id }) { line ->
-                    val parsed = remember(line.rawText, line.isError) {
-                        AnsiParser.parse(
-                            line.rawText,
-                            if (line.isError) ZXColors.Red else Color(0xFFE5E7EB)
-                        )
-                    }
-                    Text(
-                        text = parsed,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = fontSize.sp,
-                        lineHeight = (fontSize + 4).sp
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Termux++ Extra Keys Bar for effortless mobile typing & heavy downloads
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            val extraKeys = listOf(
-                "CTRL+C" to { engine.sendCtrlC() },
-                "CTRL+D" to { engine.sendRawInput("\u0004") },
-                "TAB" to { engine.sendRawInput("\t") },
-                "ESC" to { engine.sendRawInput("\u001B") },
-                "↑" to { history.firstOrNull()?.let { input = it } ?: Unit },
-                "pkg i " to { input = "pkg install " },
-                "pip " to { input = "pkg pip " },
-                "npm " to { input = "pkg npm " },
-                "yt-dlp " to { input = "zx-video " },
-                "bgdl " to { input = "zx-bg-dl " },
-                "zx-get " to { input = "zx-get " },
-                "storage" to { engine.sendCommand("termux-setup-storage") },
-                "clone " to { input = "pkg clone " },
-                "fix" to { engine.sendCommand("pkg fix") },
-                "apt up" to { engine.sendCommand("pkg update") },
-                "gh " to { input = "gh " },
-                "push" to { engine.sendCommand("zx-gh-push") },
-                "apk" to { engine.sendCommand("zx-apk-build") },
-                "~" to { input += "~" },
-                "/" to { input += "/" },
-                "-" to { input += "-" },
-                "|" to { input += "|" },
-                "neofetch" to { engine.sendCommand("neofetch") },
-                "ls -la" to { engine.sendCommand("ls -la") }
-            )
-            extraKeys.forEach { (label, action) ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ZXColors.SurfaceVariant,
-                    border = BorderStroke(1.dp, ZXColors.CardBorder),
-                    modifier = Modifier.bounceClickable(scaleDown = 0.9f, onClick = action)
+            } else {
+                // Terminal Output Area (maximum screen height!)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = label,
-                        color = ZXColors.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                    )
+                    items(activeSession?.lines.orEmpty(), key = { it.id }) { line ->
+                        Text(
+                            text = AnsiParser.parse(line.rawText),
+                            color = if (line.isError) Color(0xFFFF6B6B) else Color.White,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.32f).sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Command Input Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = ZXColors.Surface,
-                border = BorderStroke(1.dp, ZXColors.CardBorder),
-                modifier = Modifier.weight(1f)
-            ) {
+                // Inline Authentic Termux Prompt Input Line
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(TermuxBlack)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (selectedShell.asRoot) "#" else "$",
-                        color = if (selectedShell.asRoot) ZXColors.Red else ZXColors.Green,
-                        fontFamily = FontFamily.Monospace,
+                        text = if (ctrlLatched) "^" else "~ $ ",
+                        color = if (ctrlLatched) Color(0xFFFFEB3B) else TermuxGreen,
+                        fontSize = fontSize.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontFamily = FontFamily.Monospace
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     BasicTextField(
                         value = input,
-                        onValueChange = { input = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = ZXColors.TextPrimary,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp
-                        ),
-                        cursorBrush = SolidColor(ZXColors.PrimaryLight),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitCommand() }),
-                        decorationBox = { inner ->
-                            Box {
-                                if (input.isEmpty()) {
-                                    Text("Type command...", color = ZXColors.TextMuted, fontSize = 13.sp)
-                                }
-                                inner()
+                        onValueChange = { newVal ->
+                            if (ctrlLatched && newVal.length == 1 && input.isEmpty()) {
+                                ctrlLatched = false
+                                sessionMgr.sendCtrl(newVal[0])
+                            } else {
+                                input = newVal
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = fontSize.sp,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        cursorBrush = SolidColor(Color.White),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitInput() }),
+                        modifier = Modifier.weight(1f)
                     )
+                    if (activeSession?.id != null && sessions.size > 1) {
+                        Text(
+                            "[${sessions.indexOfFirst { it.id == activeSessionId } + 1}/${sessions.size}]",
+                            color = TermuxGreen.copy(alpha = 0.7f),
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.clickable { scope.launch { drawerState.open() } }.padding(horizontal = 4.dp)
+                        )
+                    }
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .bounceClickable(scaleDown = 0.9f) { submitCommand() }
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ZXColors.Primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Send, "Send", tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-        }
-
-        // Quick Toolbar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            TermActionChip("Clear", Icons.Rounded.DeleteSweep, Modifier.weight(1f)) { engine.clearTerminal() }
-            TermActionChip("History", Icons.Rounded.History, Modifier.weight(1f)) { showHistoryDialog = true }
-            TermActionChip("Resize", Icons.Rounded.OpenInFull, Modifier.weight(1f)) {
-                val next = when {
-                    fontSize < 12 -> 12
-                    fontSize < 14 -> 14
-                    fontSize < 16 -> 16
-                    else -> 10
+            // Authentic Termux 2-Row Flat Extra Keys Bar (pure black, subtle hairlines)
+            HorizontalDivider(color = TermuxKeyDivider, thickness = 0.7.dp)
+            Row(modifier = Modifier.fillMaxWidth().background(TermuxBlack)) {
+                TermuxKey(label = "≡", modifier = Modifier.weight(1f)) { scope.launch { drawerState.open() } }
+                TermuxKey(label = "ESC", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B") }
+                TermuxKey(label = "/", modifier = Modifier.weight(1f)) { input += "/" }
+                TermuxKey(label = "−", modifier = Modifier.weight(1f)) { input += "-" }
+                TermuxKey(label = "HOME", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[H") }
+                TermuxKey(label = "↑", modifier = Modifier.weight(1f)) {
+                    if (history.isNotEmpty()) {
+                        historyIdx = (historyIdx + 1).coerceAtMost(history.lastIndex)
+                        input = history[historyIdx]
+                    }
                 }
-                engine.prefs.setTerminalFontSize(next)
-                Toast.makeText(context, "Font size: ${next}sp", Toast.LENGTH_SHORT).show()
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                TermActionChip("More", Icons.Rounded.MoreHoriz, Modifier.fillMaxWidth()) { showMoreMenu = true }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                    modifier = Modifier.background(ZXColors.SurfaceElevated)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Run neofetch", color = ZXColors.TextPrimary) },
-                        onClick = { showMoreMenu = false; engine.sendCommand("neofetch") }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Run zx-info", color = ZXColors.TextPrimary) },
-                        onClick = { showMoreMenu = false; engine.sendCommand("zx-info") }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Copy Output", color = ZXColors.TextPrimary) },
-                        onClick = {
-                            showMoreMenu = false
-                            val text = lines.joinToString("\n") { AnsiParser.stripAnsi(it.rawText) }
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("ZX Terminal", text))
-                            Toast.makeText(context, "Copied terminal output", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Restart Shell", color = ZXColors.PrimaryLight) },
-                        onClick = { showMoreMenu = false; engine.restartShell() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Re-extract ZX Linux", color = ZXColors.Amber) },
-                        onClick = { showMoreMenu = false; onExtractUbuntu() }
-                    )
+                TermuxKey(label = "END", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[F") }
+                TermuxKey(label = "PGUP", modifier = Modifier.weight(1f)) {
+                    scope.launch {
+                        val cur = listState.firstVisibleItemIndex
+                        listState.animateScrollToItem((cur - 12).coerceAtLeast(0))
+                    }
                 }
             }
+            HorizontalDivider(color = TermuxKeyDivider, thickness = 0.5.dp)
+            Row(modifier = Modifier.fillMaxWidth().background(TermuxBlack)) {
+                TermuxKey(label = "TAB", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\t") }
+                TermuxKey(label = "CTRL", active = ctrlLatched, modifier = Modifier.weight(1f)) { ctrlLatched = !ctrlLatched }
+                TermuxKey(label = "ALT", active = altLatched, modifier = Modifier.weight(1f)) { altLatched = !altLatched }
+                TermuxKey(label = "←", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[D") }
+                TermuxKey(label = "↓", modifier = Modifier.weight(1f)) {
+                    if (historyIdx > 0) {
+                        historyIdx--
+                        input = history[historyIdx]
+                    } else {
+                        historyIdx = -1
+                        input = ""
+                    }
+                }
+                TermuxKey(label = "→", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[C") }
+                TermuxKey(label = "PGDN", modifier = Modifier.weight(1f)) {
+                    scope.launch {
+                        val sz = activeSession?.lines?.size ?: 0
+                        if (sz > 0) listState.animateScrollToItem((listState.firstVisibleItemIndex + 12).coerceAtMost(sz - 1))
+                    }
+                }
+                TermuxKey(label = "|", modifier = Modifier.weight(1f)) { input += "|" }
+            }
         }
-        Spacer(modifier = Modifier.height(4.dp))
     }
 
+    // Rename Session Dialog (triggered by long-pressing a session inside drawer)
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            containerColor = TermuxDrawerBg,
+            title = { Text("Rename Session", color = Color.White, fontFamily = FontFamily.Monospace) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sessionMgr.renameSession(target.id, renameText)
+                    renameTarget = null
+                }) { Text("Save", color = TermuxGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel", color = Color(0xFFBDBDBD)) }
+            }
+        )
+    }
+
+    // History Dialog
     if (showHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showHistoryDialog = false },
-            containerColor = ZXColors.Surface,
-            title = { Text("Command History", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            containerColor = TermuxDrawerBg,
+            title = { Text("Command History", color = Color.White, fontFamily = FontFamily.Monospace) },
             text = {
-                LazyColumn(modifier = Modifier.height(240.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(240.dp)) {
                     items(history) { cmd ->
                         Text(
-                            text = "$ $cmd",
-                            color = ZXColors.TextPrimary,
-                            fontFamily = FontFamily.Monospace,
+                            cmd,
+                            color = Color.White,
                             fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    showHistoryDialog = false
                                     input = cmd
+                                    showHistoryDialog = false
                                 }
-                                .padding(vertical = 9.dp, horizontal = 8.dp)
+                                .padding(vertical = 8.dp)
                         )
+                        HorizontalDivider(color = TermuxKeyDivider)
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showHistoryDialog = false }) {
-                    Text("Close", color = ZXColors.PrimaryLight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { engine.prefs.clearHistory() }) {
-                    Text("Clear", color = ZXColors.Red)
-                }
+                TextButton(onClick = { showHistoryDialog = false }) { Text("Close", color = TermuxGreen) }
             }
         )
     }
 }
 
 @Composable
-private fun TermActionChip(
+private fun TermuxKey(
     label: String,
-    icon: ImageVector,
+    active: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = ZXColors.Surface,
-        border = BorderStroke(1.dp, ZXColors.CardBorder),
+    Box(
         modifier = modifier
-            .height(46.dp)
-            .bounceClickable(scaleDown = 0.92f, onClick = onClick)
-            .clip(RoundedCornerShape(10.dp))
+            .height(34.dp)
+            .background(if (active) TermuxGreen.copy(alpha = 0.25f) else TermuxBlack)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, label, tint = ZXColors.TextSecondary, modifier = Modifier.size(16.dp))
-            Text(label, color = ZXColors.TextSecondary, fontSize = 9.sp, maxLines = 1, softWrap = false)
-        }
+        Text(
+            label,
+            color = if (active) TermuxGreen else Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1
+        )
     }
 }

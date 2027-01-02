@@ -206,6 +206,9 @@ class FloatingVideoService : Service() {
                     if (!moved) {
                         val pickerIntent = Intent(this, FloatingPickerActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            ZXVideoAccessibilityService.lastDetectedUrl?.let { detected ->
+                                putExtra(FloatingPickerActivity.EXTRA_DETECTED_URL, detected)
+                            }
                         }
                         startActivity(pickerIntent)
                     }
