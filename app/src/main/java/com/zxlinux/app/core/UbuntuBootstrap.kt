@@ -279,7 +279,7 @@ class UbuntuBootstrap(private val context: Context) {
             )
             true
         } catch (e: Exception) {
-            ErrorLogManager.log("TermuxBootstrap", "Extraction failed", e)
+            ErrorLogManager.log("TermuxBootstrap", "Extraction failed", e.stackTraceToString())
             _status.value = ExtractionStatus(
                 state = UbuntuState.ERROR,
                 progress = 0f,
@@ -361,6 +361,18 @@ class UbuntuBootstrap(private val context: Context) {
         return try {
             val st = Os.lstat(file.absolutePath)
             android.system.OsConstants.S_ISLNK(st.st_mode)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun deleteRecursively(file: File): Boolean {
+        if (!file.exists() && !isSymlink(file)) return true
+        return try {
+            if (!isSymlink(file) && file.isDirectory) {
+                file.listFiles()?.forEach { deleteRecursively(it) }
+            }
+            file.delete()
         } catch (_: Exception) {
             false
         }

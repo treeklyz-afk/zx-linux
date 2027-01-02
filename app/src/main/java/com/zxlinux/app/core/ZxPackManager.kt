@@ -351,7 +351,7 @@ class ZxPackManager(
             )
             true
         } catch (e: Exception) {
-            ErrorLogManager.log("ZxPackManager", "Install $packId failed", e)
+            ErrorLogManager.log("ZxPackManager", "Install $packId failed", e.stackTraceToString())
             _status.value = _status.value.copy(
                 isInstalling = false,
                 progress = 0f,
