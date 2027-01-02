@@ -25,11 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -90,7 +92,8 @@ fun HomeScreen(
     val hostings by cloudHub.hostings.collectAsState()
     val storages by cloudHub.storages.collectAsState()
     val cosocProjects by cloudHub.cosocProjects.collectAsState()
-    val bookmarks by cloudHub.videoBookmarks.collectAsState()
+    val linuxInstalled = status.state == UbuntuState.READY || zxPackManager.isPackInstalled("linux")
+    val connectedTotal = backends.size + hostings.size + storages.size
 
     Column(
         modifier = Modifier
@@ -98,9 +101,9 @@ fun HomeScreen(
             .background(ZXColors.Background)
             .verticalScroll(scroll)
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header — Drawer opens strictly on Menu icon tap (gestures disabled!)
+        // Minimal OLED Header — Drawer opens strictly on Menu icon tap
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -120,9 +123,9 @@ fun HomeScreen(
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("ZX Linux", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("ZX Linux", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "v8.1",
+                        "v8.2",
                         color = Color(0xFF041016),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -133,7 +136,7 @@ fun HomeScreen(
                     )
                 }
                 Text(
-                    "Cloud Suite • Cloudflare Cosoc Edge",
+                    if (linuxInstalled) "Termux ARM64 Ready" else "Tap Setup to install zx-linux.tar",
                     color = ZXColors.TextSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -144,14 +147,18 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF07211B))
-                    .border(1.dp, ZXColors.Green.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                    .clickable { onNavigateSub(SubScreen.COSOC) }
+                    .background(if (linuxInstalled) Color(0xFF07211B) else Color(0xFF1F140A))
+                    .border(
+                        1.dp,
+                        if (linuxInstalled) ZXColors.Green.copy(alpha = 0.55f) else ZXColors.Primary.copy(alpha = 0.55f),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable { if (linuxInstalled) onOpenProInfo() else onExtractUbuntu() }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(ZXColors.Green))
-                    Text("CF LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (linuxInstalled) ZXColors.Green else ZXColors.Primary))
+                    Text(if (linuxInstalled) "READY" else "SETUP", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -163,9 +170,7 @@ fun HomeScreen(
                 borderColor = ZXColors.Primary.copy(alpha = 0.65f),
                 backgroundColor = Color(0xFF1A0D06),
                 onClick = if (announcementUrl.startsWith("http")) {
-                    {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(announcementUrl))) }
-                    }
+                    { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(announcementUrl))) } }
                 } else null,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
             ) {
@@ -176,7 +181,7 @@ fun HomeScreen(
             }
         }
 
-        // Live Pack Download Banner (only when actively downloading/extracting)
+        // Active Download Banner (only when installing)
         if (packStatus.isInstalling || status.state == UbuntuState.EXTRACTING) {
             val prog = if (packStatus.isInstalling) packStatus.progress else status.progress
             val msg = if (packStatus.isInstalling) packStatus.message else status.statusText
@@ -191,9 +196,7 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text(msg, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (sub.isNotBlank()) {
-                            Text(sub, color = ZXColors.PrimaryLight, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                        }
+                        if (sub.isNotBlank()) Text(sub, color = ZXColors.PrimaryLight, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     }
                     LinearProgressIndicator(
                         progress = { prog.coerceIn(0f, 1f) },
@@ -205,111 +208,73 @@ fun HomeScreen(
             }
         }
 
-        // FEATURE 4 (HERO): Cosoc All-in-One Unified Server powered by Cloudflare Workers
-        CloudHeroCard(
+        // CARD 1 (BIG TOP CARD): TERMUX TERMINAL
+        HomeBigCard(
+            imageRes = R.drawable.card_termux,
+            topTag = "TERMUX ARM64",
+            badgeText = if (linuxInstalled) "OPEN SHELL" else "SETUP",
+            title = "Termux Terminal",
+            subtitle = "Full native shell • Working CTRL, ^C, Copy, Paste & Multi-Session",
+            accentColor = ZXColors.Green,
+            icon = Icons.Rounded.Terminal,
+            aspectRatio = 1.65f,
+            onClick = { onNavigateSub(SubScreen.TERMINAL) }
+        )
+
+        // CARD 2: COSOC ALL-IN-ONE HUB (Contains Video Player, Render, Host/phpMyAdmin, Storage, Unified Server!)
+        HomeBigCard(
             imageRes = R.drawable.card_cosoc,
-            title = "Cosoc Unified Server",
-            subtitle = if (cosocProjects.isEmpty()) "Link Backend + Hosting + Storage → 1 Live URL" else "${cosocProjects.size} live gateway(s) • treeklyz.workers.dev",
-            badgeText = if (cosocProjects.isEmpty()) "CLOUDFLARE" else "${cosocProjects.size} LIVE",
-            topTag = "4 • COSOC NEXUS",
+            topTag = "ALL-IN-ONE HUB",
+            badgeText = if (cosocProjects.isNotEmpty()) "${cosocProjects.size} LIVE" else "$connectedTotal LINKED",
+            title = "Cosoc",
+            subtitle = "Video Player • Render • Host (phpMyAdmin) • Storage • Unified Server",
             accentColor = ZXColors.Primary,
+            icon = Icons.Rounded.AutoAwesome,
+            aspectRatio = 1.95f,
             onClick = { onNavigateSub(SubScreen.COSOC) }
         )
 
-        // Section Label
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("CLOUD & MEDIA SUITE", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-            Text("v8.1 • SDK Ready", color = ZXColors.Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        // Row 1: 1. Any Video Direct Link Play | 2. Backend Host (Render, GitHub, APIs)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CloudGridCard(
-                imageRes = R.drawable.card_video_player,
-                title = "1. Video Player",
-                subtitle = "Direct MP4 • M3U8 • yt-dlp",
-                badge = "${bookmarks.size} LINKS",
-                badgeColor = Color(0xFFEF4444),
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.VIDEO_PLAYER) }
-            )
-            CloudGridCard(
-                imageRes = R.drawable.card_backend_host,
-                title = "2. Backend Host",
-                subtitle = "Render • Railway • Fly • API",
-                badge = if (backends.isEmpty()) "CONNECT" else "${backends.size} SAVED",
-                badgeColor = if (backends.isEmpty()) ZXColors.Primary else ZXColors.Green,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.BACKEND_HOST) }
-            )
-        }
-
-        // Row 2: 3. Web Hosting (InfinityFree, Google, CF, Netlify, Vercel) | 4. Cloud Storage (B2, Cloudinary, Supabase)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CloudGridCard(
-                imageRes = R.drawable.card_hosting,
-                title = "3. Hosting",
-                subtitle = "InfinityFree • Google • CF",
-                badge = "${hostings.size} SITES",
-                badgeColor = Color(0xFF06B6D4),
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.HOSTING) }
-            )
-            CloudGridCard(
-                imageRes = R.drawable.card_cloud_storage,
-                title = "4. Storage",
-                subtitle = "B2 • Cloudinary • Supabase",
-                badge = if (storages.isEmpty()) "FREE TIER" else "${storages.size} VAULTS",
-                badgeColor = Color(0xFF9333EA),
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.CLOUD_STORAGE) }
-            )
-        }
-
-        // Connected Cloudflare Edge Strip
+        // BOTTOM CARD: ABOUT (Owner: Raja-Dev — NO backend URL displayed!)
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = Color(0xFF06B6D4).copy(alpha = 0.4f),
-            backgroundColor = Color(0xFF071318),
-            onClick = { onNavigateSub(SubScreen.COSOC) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            borderColor = ZXColors.CardBorderGlow.copy(alpha = 0.35f),
+            backgroundColor = Color(0xFF0E0E12),
+            onClick = onOpenProInfo,
+            contentPadding = PaddingValues(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Box(
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF06B6D4).copy(alpha = 0.18f)),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(ZXColors.Primary.copy(alpha = 0.18f))
+                        .border(1.dp, ZXColors.Primary.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.CloudDone, null, tint = Color(0xFF67E8F9), modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Person, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(24.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Cloudflare Edge Connected", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("zx-cosoc-gateway.treeklyz.workers.dev", color = Color(0xFF67E8F9), fontSize = 9.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("About ZX Linux", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Icon(Icons.Rounded.Verified, null, tint = ZXColors.Green, modifier = Modifier.size(14.dp))
+                    }
+                    Text(
+                        "Owner: Raja-Dev • v8.2.0",
+                        color = ZXColors.PrimaryLight,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Cloud Sync Active • Pure Termux SDK Ready",
+                        color = ZXColors.TextSecondary,
+                        fontSize = 9.sp
+                    )
                 }
-                Icon(Icons.Rounded.AutoAwesome, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(16.dp))
-            }
-        }
-
-        // Clean hint pointing to Settings where ALL dev/Termux tools now live
-        ZXCard(
-            modifier = Modifier.fillMaxWidth(),
-            borderColor = ZXColors.CardBorder,
-            backgroundColor = ZXColors.Surface,
-            onClick = onOpenSettings,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.Settings, null, tint = ZXColors.Primary, modifier = Modifier.size(18.dp))
-                Text(
-                    "Termux Terminal, Packs, File Manager, Code Editor, Toolchain & SDK moved to Settings →",
-                    color = ZXColors.TextSecondary,
-                    fontSize = 10.sp,
-                    modifier = Modifier.weight(1f),
-                    lineHeight = 14.sp
-                )
+                Icon(Icons.Rounded.ChevronRight, null, tint = ZXColors.TextMuted)
             }
         }
 
@@ -318,24 +283,26 @@ fun HomeScreen(
 }
 
 @Composable
-private fun CloudHeroCard(
+private fun HomeBigCard(
     @DrawableRes imageRes: Int,
+    topTag: String,
+    badgeText: String,
     title: String,
     subtitle: String,
-    badgeText: String,
-    topTag: String,
     accentColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    aspectRatio: Float,
     onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .bounceClickable(onClick = onClick)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(ZXColors.Surface)
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .border(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
     ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.98f)) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(aspectRatio)) {
             Image(
                 painter = painterResource(id = imageRes),
                 contentDescription = title,
@@ -344,7 +311,7 @@ private fun CloudHeroCard(
             )
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0x33000000), Color.Transparent, Color(0xBB000000)))
+                    Brush.verticalGradient(listOf(Color(0x33000000), Color.Transparent, Color(0xCC000000)))
                 )
             )
             Text(
@@ -352,91 +319,48 @@ private fun CloudHeroCard(
                 color = Color.White,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
             Text(
                 badgeText,
-                color = Color.White,
+                color = Color.Black,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(accentColor.copy(alpha = 0.9f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(accentColor)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(accentColor.copy(alpha = 0.2f)),
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(accentColor.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = accentColor, modifier = Modifier.size(22.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(subtitle, color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 2, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                modifier = Modifier.size(32.dp).clip(CircleShape).background(accentColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.PlayArrow, null, tint = accentColor, modifier = Modifier.size(20.dp))
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                Text(subtitle, color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudGridCard(
-    @DrawableRes imageRes: Int,
-    title: String,
-    subtitle: String,
-    badge: String,
-    modifier: Modifier = Modifier,
-    badgeColor: Color = ZXColors.Primary,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .bounceClickable(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .background(ZXColors.Surface)
-            .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(14.dp))
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9.5f)) {
-            Image(
-                painter = painterResource(id = imageRes),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))
-                )
-            )
-            Text(
-                badge,
-                color = Color.White,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(badgeColor.copy(alpha = 0.9f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
-            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = ZXColors.TextSecondary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

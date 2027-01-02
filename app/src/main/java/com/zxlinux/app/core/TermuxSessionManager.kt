@@ -42,6 +42,15 @@ class TermuxSessionManager(
     private val _activeSessionId = MutableStateFlow(0)
     val activeSessionId: StateFlow<Int> = _activeSessionId.asStateFlow()
 
+    @Volatile
+    private var pendingExternalCommand: String? = null
+
+    fun consumePendingCommand(): String? {
+        val cmd = pendingExternalCommand
+        pendingExternalCommand = null
+        return cmd
+    }
+
     fun ensureDefaultSession() {
         if (_sessions.value.isEmpty()) {
             createNewSession()
@@ -107,6 +116,9 @@ class TermuxSessionManager(
 
     fun sendCommand(rawCommand: String, sessionId: Int = _activeSessionId.value) {
         val trimmed = rawCommand.trim()
+        if (trimmed.isNotEmpty()) {
+            pendingExternalCommand = trimmed
+        }
         if (trimmed.isEmpty()) {
             sendRawInput("\n", sessionId)
             return

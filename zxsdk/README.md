@@ -1,46 +1,42 @@
-# ZX Linux SDK `v8.1.0`
+# ZX Terminal SDK `v8.2.0` (`.aar` / `.jar` / `.tar`)
 
-Embed **ZX Termux ARM64**, **PRoot command execution**, **EPERM-safe pack downloading**, and **Cosoc Cloudflare Unified Gateway** into **any Android, Kotlin, or Java app**.
+Pure, drop-in **Termux Terminal UI + PRoot Engine** for **any Android, Kotlin, or Java app** — **zero Compose dependency!**
 
-## Included Artifacts
-- `zx-linux-sdk-8.1.0.aar` — Android Archive (drop into `app/libs/` and add `implementation(files("libs/zx-linux-sdk-8.1.0.aar"))`)
-- `zx-linux-sdk-8.1.0.jar` — Compiled JVM/Android classes JAR
-- `zx-linux-sdk-8.1.0.tar` — Full bundle (`.aar`, `.jar`, `consumer-rules.pro`, `README.md`, `sample/MainActivitySample.kt`, `cloudflare-worker/worker.js`)
+## What's Inside
+- **`ZxTerminalView`** — Complete working AMOLED `#000000` Termux UI widget (`LinearLayout`):
+  - Native selectable ANSI-colored output (long-press any text to Copy / Select All / Share)
+  - Pinned always-visible `~ $` command input with Enter/Send & keyboard auto-focus
+  - 2-row Flat Termux Extra Keys Bar: `≡`, `ESC`, `COPY`, `PASTE`, `^C`, `↑`, `PGUP`, `CLR` | `TAB`, `CTRL`, `ALT`, `/`, `-`, `↓`, `PGDN`, `|`
+  - Multi-session manager (New Session, Switch, Restart, Font Size `−`/`+`, Copy Output, Close)
+- **`ZxTerminalSession`** — Interactive session with command queue & real `interrupt()` (`Ctrl+C`)
+- **`ZxProotRuntime`** — Termux ARM64 PRoot runner (automatic `/system/bin/sh` fallback if bootstrap not extracted yet)
+- **`ZxAnsiRenderer`** — ANSI color code renderer
 
-## Quick Start (Kotlin)
+## Quick Start (3 Lines in Any Activity!)
 ```kotlin
-import com.zxlinux.sdk.*
+import com.zxlinux.sdk.ZxTerminalSdk
 
-// 1. Initialize once (Application.onCreate or Activity.onCreate)
-ZxSdk.init(applicationContext)
-
-// 2. Check environment info
-val info = ZxSdk.info()
-println("Writable packs dir: ${info.writablePacksDir}")
-
-// 3. Execute command inside embedded Termux ARM64
-val res = ZxSdk.exec("python3 --version")
-println(res.combinedOutput)
-
-// 4. Download zx-linux.tar / zx-media.tar with real SHA-256 verification
-val packs = ZxSdk.packs().fetchPacks().getOrNull().orEmpty()
-packs.firstOrNull { it.id == "linux" }?.let { pack ->
-    ZxSdk.packs().downloadPack(pack) { done, total ->
-        println("Downloaded $done / $total")
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ZxTerminalSdk.init(this)
+        setContentView(ZxTerminalSdk.createView(this))
     }
 }
-
-// 5. Link Backend + Hosting + Storage via Cloudflare Cosoc Gateway
-val route = ZxSdk.cosoc().register(
-    ZxCosocConfig(
-        name = "my-unified-app",
-        backendUrl = "https://my-api.onrender.com",
-        hostingUrl = "https://my-site.netlify.app",
-        storageUrl = "https://res.cloudinary.com/demo"
-    )
-)
-println("Live Unified URL: ${route.getOrNull()?.publicUrl}")
 ```
 
-## ProGuard / R8
-Automatically bundled via `consumer-rules.pro` inside the `.aar`.
+## Jetpack Compose Usage
+```kotlin
+AndroidView(
+    factory = { ctx ->
+        ZxTerminalSdk.init(ctx)
+        ZxTerminalSdk.createView(ctx)
+    },
+    modifier = Modifier.fillMaxSize()
+)
+```
+
+## Drop-in Integration
+- **`.aar`:** Copy `zx-terminal-sdk-8.2.0.aar` into `app/libs/` and add `implementation(files("libs/zx-terminal-sdk-8.2.0.aar"))`
+- **`.jar`:** Use `zx-terminal-sdk-8.2.0.jar` for JVM / Gradle `compileOnly` / custom builds
+- **`.tar`:** Full archive containing `.aar`, `.jar`, `README.md`, `consumer-rules.pro`, and `sample/MainActivitySample.kt`

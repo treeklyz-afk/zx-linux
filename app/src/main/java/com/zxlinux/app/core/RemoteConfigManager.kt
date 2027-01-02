@@ -107,31 +107,36 @@ class RemoteConfigManager(private val context: Context) {
 
     fun refresh() {
         scope.launch {
-            try {
-                val conn = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "ZXLinux/7.0")
-                    setRequestProperty("Cache-Control", "no-cache")
-                }
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().readText()
-                    if (body.trimStart().startsWith("{")) {
+            val sources = listOf(
+                "${CloudHubManager.INTERNAL_GATEWAY}/api/app/config",
+                MANIFEST_URL
+            )
+            for (src in sources) {
+                try {
+                    val conn = (URL(src).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "ZXLinux/8.2")
+                        setRequestProperty("Cache-Control", "no-cache")
+                    }
+                    val ok = conn.responseCode in 200..299
+                    val body = if (ok) conn.inputStream.bufferedReader().readText() else ""
+                    conn.disconnect()
+                    if (ok && body.trimStart().startsWith("{")) {
                         try { internalCacheFile.writeText(body) } catch (_: Exception) {}
                         try {
                             cacheFile.parentFile?.mkdirs()
                             if (cacheFile.parentFile?.canWrite() == true) {
                                 cacheFile.writeText(body)
                             }
-                        } catch (_: Exception) {
-                        }
+                        } catch (_: Exception) {}
                         parseManifest(body, fromNetwork = true)
+                        return@launch
                     }
+                } catch (_: Exception) {
                 }
-                conn.disconnect()
-            } catch (_: Exception) {
             }
         }
     }

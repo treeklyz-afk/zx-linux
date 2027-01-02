@@ -216,11 +216,11 @@ fun SettingsScreen(
         ) { onOpenToolchain() }
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
-            title = "Cosoc Cloudflare Gateway",
-            subtitle = "zx-cosoc-gateway.treeklyz.workers.dev • SDK v8.1.0",
+            title = "Cosoc Hub",
+            subtitle = "Render • Host (phpMyAdmin) • Storage • Video Player",
             icon = Icons.Rounded.Public,
             iconTint = Color(0xFF06B6D4),
-            trailingBadge = "Live"
+            trailingBadge = "Open"
         ) { onOpenCosoc() }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -369,7 +369,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v8.1.0 • Cosoc Cloudflare, Cloud Suite & Termux SDK", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v8.2.0 • Owner: Raja-Dev • Terminal SDK", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -524,10 +524,11 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v8.1.0\nCloud Suite • Cosoc Cloudflare Gateway • Termux SDK\n\n" +
-                        "New Home Suite: Any Video Player, Backend Host (Render/GitHub/API), Web Hosting (Cloudflare/InfinityFree/Google/Netlify/Vercel), Cloud Storage (B2/Cloudinary/Supabase/R2), and Cosoc All-in-One Unified Server.\n\n" +
-                        "All Termux & Dev Tools (Terminal with Select/Copy/Paste, Pack Hub, File Manager, Code Editor, Toolchain) live cleanly inside Settings.\n\n" +
-                        "Reusable SDK published as .aar, .jar & .tar on GitHub Releases.",
+                    "ZX Linux v8.2.0\nOwner: Raja-Dev\n\n" +
+                        "• Working Termux Terminal (Native selectable output, working CTRL, ^C, COPY, PASTE & multi-sessions)\n" +
+                        "• Cosoc Hub: Video Player, Render Token Connector, Hosting & phpMyAdmin, Storage (B2 / Cloudinary / Supabase), Unified Server\n" +
+                        "• Pure Terminal SDK published as .aar, .jar & .tar\n" +
+                        "• Cloud Maintenance & Patch Sync Active",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
             },

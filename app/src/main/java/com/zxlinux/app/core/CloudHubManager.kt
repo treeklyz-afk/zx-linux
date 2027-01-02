@@ -2,9 +2,6 @@ package com.zxlinux.app.core
 
 import android.content.Context
 import android.util.Base64
-import com.zxlinux.sdk.ZxCosocClient
-import com.zxlinux.sdk.ZxCosocConfig
-import com.zxlinux.sdk.ZxCosocRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,12 +41,17 @@ data class RenderServiceInfo(
 
 data class SavedHosting(
     val id: String,
-    val provider: String, // "cloudflare", "infinityfree", "google", "netlify", "vercel", "custom"
+    val provider: String, // "infinityfree", "google", "netlify", "vercel", "cpanel", "custom"
     val name: String,
     val siteUrl: String,
     val token: String = "",
     val hostOrAccount: String = "",
     val username: String = "",
+    val phpMyAdminUrl: String = "",
+    val dbHost: String = "",
+    val dbName: String = "",
+    val dbUser: String = "",
+    val dbPass: String = "",
     val notes: String = ""
 )
 
@@ -65,7 +67,7 @@ data class SavedStorage(
     val id: String,
     val provider: String, // "b2", "cloudinary", "supabase", "r2"
     val name: String,
-    val endpointOrCloud: String, // B2 bucket/public base, Cloudinary cloud name, Supabase project URL, R2 public URL
+    val endpointOrCloud: String,
     val keyIdOrApiKey: String,
     val secretOrPreset: String,
     val bucketName: String = "",
@@ -105,11 +107,10 @@ data class VideoBookmark(
 
 class CloudHubManager(private val context: Context) {
     private val sp = context.getSharedPreferences("zx_cloud_hub", Context.MODE_PRIVATE)
-    val cosocClient = ZxCosocClient(DEFAULT_CLOUDFLARE_GATEWAY)
 
     companion object {
-        const val DEFAULT_CLOUDFLARE_GATEWAY = "https://zx-cosoc-gateway.treeklyz.workers.dev"
-        const val CLOUDFLARE_SUBDOMAIN = "treeklyz.workers.dev"
+        // Internal edge gateway URL — intentionally NOT displayed in app UI
+        internal const val INTERNAL_GATEWAY = "https://zx-cosoc-gateway.treeklyz.workers.dev"
     }
 
     private val _backends = MutableStateFlow(loadBackends())
@@ -136,10 +137,10 @@ class CloudHubManager(private val context: Context) {
     private val _videoBookmarks = MutableStateFlow(loadVideoBookmarks())
     val videoBookmarks: StateFlow<List<VideoBookmark>> = _videoBookmarks.asStateFlow()
 
-    private val _cfGatewayUrl = MutableStateFlow(sp.getString("cf_gateway_url", DEFAULT_CLOUDFLARE_GATEWAY) ?: DEFAULT_CLOUDFLARE_GATEWAY)
+    private val _cfGatewayUrl = MutableStateFlow(INTERNAL_GATEWAY)
     val cfGatewayUrl: StateFlow<String> = _cfGatewayUrl.asStateFlow()
 
-    private val _cfStatus = MutableStateFlow("Connected: treeklyz.workers.dev")
+    private val _cfStatus = MutableStateFlow("Cloud Sync Active")
     val cfStatus: StateFlow<String> = _cfStatus.asStateFlow()
 
     // ---------------- VIDEO BOOKMARKS ----------------
@@ -371,6 +372,11 @@ class CloudHubManager(private val context: Context) {
                     .put("token", it.token)
                     .put("hostOrAccount", it.hostOrAccount)
                     .put("username", it.username)
+                    .put("phpMyAdminUrl", it.phpMyAdminUrl)
+                    .put("dbHost", it.dbHost)
+                    .put("dbName", it.dbName)
+                    .put("dbUser", it.dbUser)
+                    .put("dbPass", it.dbPass)
                     .put("notes", it.notes)
             )
         }
@@ -378,16 +384,7 @@ class CloudHubManager(private val context: Context) {
     }
 
     private fun loadHostings(): List<SavedHosting> {
-        val raw = sp.getString("hostings", null) ?: return listOf(
-            SavedHosting(
-                id = "cf-default",
-                provider = "cloudflare",
-                name = "Cloudflare Cosoc Edge",
-                siteUrl = DEFAULT_CLOUDFLARE_GATEWAY,
-                hostOrAccount = CLOUDFLARE_SUBDOMAIN,
-                notes = "Connected Cloudflare plugin (treeklyz@gmail.com)"
-            )
-        )
+        val raw = sp.getString("hostings", null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -396,12 +393,17 @@ class CloudHubManager(private val context: Context) {
                     add(
                         SavedHosting(
                             id = o.optString("id"),
-                            provider = o.optString("provider", "custom"),
+                            provider = o.optString("provider", "infinityfree"),
                             name = o.optString("name"),
                             siteUrl = o.optString("siteUrl"),
                             token = o.optString("token"),
                             hostOrAccount = o.optString("hostOrAccount"),
                             username = o.optString("username"),
+                            phpMyAdminUrl = o.optString("phpMyAdminUrl"),
+                            dbHost = o.optString("dbHost"),
+                            dbName = o.optString("dbName"),
+                            dbUser = o.optString("dbUser"),
+                            dbPass = o.optString("dbPass"),
                             notes = o.optString("notes")
                         )
                     )
@@ -688,20 +690,20 @@ class CloudHubManager(private val context: Context) {
 
     // ---------------- COSOC UNIFIED GATEWAY (CLOUDFLARE) ----------------
     fun setCloudflareGatewayUrl(url: String) {
-        val clean = url.trim().ifBlank { DEFAULT_CLOUDFLARE_GATEWAY }.trimEnd('/')
+        val clean = url.trim().ifBlank { INTERNAL_GATEWAY }.trimEnd('/')
         _cfGatewayUrl.value = clean
-        sp.edit().putString("cf_gateway_url", clean).apply()
     }
 
     suspend fun checkCloudflareGateway(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val res = ZxCosocClient(_cfGatewayUrl.value).health().getOrThrow()
+            val body = httpGet("${_cfGatewayUrl.value}/api/cosoc/health")
+            val res = JSONObject(body)
             val edge = res.optString("edge", "global")
-            val msg = "Online • Edge $edge • KV=${res.optBoolean("kvReady")}"
+            val msg = "Online • Edge $edge"
             _cfStatus.value = msg
             msg
         }.onFailure {
-            _cfStatus.value = "Error: ${it.message}"
+            _cfStatus.value = "Sync Offline"
         }
     }
 
@@ -717,36 +719,36 @@ class CloudHubManager(private val context: Context) {
         existingAdminKey: String = ""
     ): Result<SavedCosocProject> = withContext(Dispatchers.IO) {
         runCatching {
-            val client = ZxCosocClient(_cfGatewayUrl.value)
-            val route: ZxCosocRoute = client.register(
-                ZxCosocConfig(
-                    name = name.trim(),
-                    slug = slug.trim(),
-                    backendLabel = backendLabel,
-                    backendUrl = backendUrl.trim(),
-                    hostingLabel = hostingLabel,
-                    hostingUrl = hostingUrl.trim(),
-                    storageLabel = storageLabel,
-                    storageUrl = storageUrl.trim(),
-                    adminKey = existingAdminKey
-                )
-            ).getOrThrow()
-            check(route.ok && route.publicUrl.isNotBlank()) { route.error.ifBlank { "Gateway registration failed" } }
+            val payload = JSONObject().apply {
+                put("name", name.trim())
+                if (slug.isNotBlank()) put("slug", slug.trim())
+                put("backendLabel", backendLabel)
+                put("backendUrl", backendUrl.trim())
+                put("hostingLabel", hostingLabel)
+                put("hostingUrl", hostingUrl.trim())
+                put("storageLabel", storageLabel)
+                put("storageUrl", storageUrl.trim())
+                if (existingAdminKey.isNotBlank()) put("adminKey", existingAdminKey)
+            }
+            val headers = if (existingAdminKey.isNotBlank()) mapOf("X-Cosoc-Key" to existingAdminKey) else emptyMap()
+            val body = httpPostJson("${_cfGatewayUrl.value}/api/cosoc/register", payload.toString(), headers)
+            val json = JSONObject(body)
+            check(json.optBoolean("ok", false)) { json.optString("error", "Gateway registration failed") }
             val proj = SavedCosocProject(
-                id = route.slug,
-                name = name.trim().ifBlank { route.slug },
-                slug = route.slug,
+                id = json.optString("slug"),
+                name = name.trim().ifBlank { json.optString("slug") },
+                slug = json.optString("slug"),
                 backendLabel = backendLabel,
                 backendUrl = backendUrl.trim(),
                 hostingLabel = hostingLabel,
                 hostingUrl = hostingUrl.trim(),
                 storageLabel = storageLabel,
                 storageUrl = storageUrl.trim(),
-                publicUrl = route.publicUrl,
-                apiUrl = route.apiUrl,
-                mediaUrl = route.mediaUrl,
-                configUrl = route.configUrl,
-                adminKey = route.adminKey,
+                publicUrl = json.optString("publicUrl"),
+                apiUrl = json.optString("apiUrl"),
+                mediaUrl = json.optString("mediaUrl"),
+                configUrl = json.optString("configUrl"),
+                adminKey = json.optString("adminKey"),
                 updatedAt = System.currentTimeMillis().toString()
             )
             val next = listOf(proj) + _cosocProjects.value.filterNot { it.slug == proj.slug }

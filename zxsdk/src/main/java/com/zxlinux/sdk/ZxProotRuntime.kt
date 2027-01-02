@@ -2,48 +2,56 @@ package com.zxlinux.sdk
 
 import android.content.Context
 import android.os.Build
-import android.os.Environment
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
+
+data class ZxCommandResult(
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+    val durationMs: Long
+) {
+    val isSuccess: Boolean get() = exitCode == 0
+    val combinedOutput: String
+        get() = buildString {
+            if (stdout.isNotBlank()) append(stdout.trimEnd())
+            if (stderr.isNotBlank()) {
+                if (isNotEmpty()) append('\n')
+                append(stderr.trimEnd())
+            }
+        }
+}
 
 /**
- * Core Termux ARM64 PRoot runtime helper.
- * Properly binds `/data/data/com.termux/files/usr` AND `/data/data/com.termux/cache`
- * (preventing the `apt/archives/partial is missing` error) without UID 0 spoofing.
+ * Pure Termux ARM64 PRoot runtime helper.
+ * Supports custom prefix/home/cache paths (e.g. ZX Linux host app paths) OR standalone SDK paths.
  */
-class ZxProotRuntime(private val context: Context) {
-
-    val rootDir: File get() = File(context.filesDir, "termux_env")
-    val prefixDir: File get() = File(rootDir, "usr")
-    val homeDir: File get() = File(rootDir, "home")
-    val cacheDir: File get() = File(rootDir, "cache")
-    val tmpDir: File get() = File(rootDir, "tmp")
-
-    val prootFile: File?
-        get() {
-            val libDir = File(context.applicationInfo.nativeLibraryDir)
-            return listOf("libproot.so", "proot").map { File(libDir, it) }.firstOrNull { it.exists() }
-        }
-
-    val prootLoaderFile: File?
-        get() {
-            val libDir = File(context.applicationInfo.nativeLibraryDir)
-            return listOf("libproot_loader.so", "loader").map { File(libDir, it) }.firstOrNull { it.exists() }
-        }
-
-    fun isCoreInstalled(): Boolean {
-        val bash = File(prefixDir, "bin/bash")
-        val sh = File(prefixDir, "bin/sh")
-        return (bash.exists() && bash.canExecute()) || (sh.exists() && sh.canExecute())
+class ZxProotRuntime(
+    private val context: Context,
+    var prefixDir: File = File(context.filesDir, "termux/usr"),
+    var homeDir: File = File(context.filesDir, "termux/home"),
+    var cacheDir: File = File(context.filesDir, "termux/cache"),
+    var tmpDir: File = File(context.cacheDir, "proot_tmp")
+) {
+    companion object {
+        const val TERMUX_PREFIX = "/data/data/com.termux/files/usr"
+        const val TERMUX_HOME = "/data/data/com.termux/files/home"
+        const val TERMUX_CACHE = "/data/data/com.termux/cache"
     }
 
-    /**
-     * Ensures required Termux directories (including apt cache/archives/partial) exist
-     * and cleans stale 0-byte dpkg/apt locks before running commands.
-     */
+    val nativeLibDir: File get() = File(context.applicationInfo.nativeLibraryDir)
+
+    val prootFile: File?
+        get() = listOf("libproot.so", "proot").map { File(nativeLibDir, it) }.firstOrNull { it.exists() }
+
+    val prootLoaderFile: File?
+        get() = listOf("libproot-loader.so", "libproot_loader.so", "loader")
+            .map { File(nativeLibDir, it) }.firstOrNull { it.exists() }
+
+    fun isProotReady(): Boolean {
+        val p = prootFile ?: return false
+        return p.exists() && p.canExecute() && File(prefixDir, "bin/bash").exists()
+    }
+
     fun ensureDirectories() {
         listOf(
             prefixDir,
@@ -56,128 +64,89 @@ class ZxProotRuntime(private val context: Context) {
             File(prefixDir, "tmp")
         ).forEach { it.mkdirs() }
 
+        // Clear stale 0-byte apt/dpkg locks
         listOf(
             File(prefixDir, "var/lib/dpkg/lock"),
             File(prefixDir, "var/lib/dpkg/lock-frontend"),
             File(prefixDir, "var/lib/apt/lists/lock"),
             File(cacheDir, "apt/archives/lock")
         ).forEach { lock ->
-            if (lock.exists() && lock.length() == 0L) {
-                runCatching { lock.delete() }
-            }
+            if (lock.exists() && lock.length() == 0L) runCatching { lock.delete() }
         }
     }
 
-    /**
-     * Real 1-byte write test to avoid Android 11+/FuntouchOS `File.canWrite()` false positives
-     * that cause EPERM on `/sdcard/ZXLinux/packs/`.
-     */
-    fun canReallyWrite(dir: File): Boolean {
-        return try {
-            if (!dir.exists()) dir.mkdirs()
-            if (!dir.isDirectory) return false
-            val probe = File(dir, ".zx_probe_${System.nanoTime()}")
-            probe.writeText("1")
-            val ok = probe.exists() && probe.length() > 0L
-            probe.delete()
-            ok
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    fun resolveWritablePacksDir(): File {
-        val sdPacks = File(Environment.getExternalStorageDirectory(), "ZXLinux/packs")
-        if (canReallyWrite(sdPacks)) return sdPacks
-        val extPacks = context.getExternalFilesDir("packs")
-        if (extPacks != null && canReallyWrite(extPacks)) return extPacks
-        val intPacks = File(context.filesDir, "packs_cache")
-        intPacks.mkdirs()
-        return intPacks
-    }
-
-    fun getEnvironmentInfo(): ZxEnvironmentInfo {
-        val proot = prootFile
-        return ZxEnvironmentInfo(
-            sdkVersion = ZxSdk.VERSION,
-            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
-            androidVersion = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
-            hostAbi = Build.SUPPORTED_ABIS.joinToString(", "),
-            prootPath = proot?.absolutePath.orEmpty(),
-            prootAvailable = proot != null && proot.canExecute(),
-            prefixDir = prefixDir.absolutePath,
-            homeDir = homeDir.absolutePath,
-            cacheDir = cacheDir.absolutePath,
-            writablePacksDir = resolveWritablePacksDir().absolutePath,
-            coreInstalled = isCoreInstalled()
-        )
-    }
-
-    fun buildProotCommand(shellCmd: String): List<String> {
+    fun spawnInteractiveProcess(workingDir: String = TERMUX_HOME): Process {
         ensureDirectories()
-        val proot = prootFile ?: error("PRoot binary (libproot.so) not found in nativeLibraryDir")
-        val cmd = mutableListOf(
-            proot.absolutePath,
-            "--link2symlink",
-            "-r", "/",
-            "-b", "/dev",
-            "-b", "/proc",
-            "-b", "/sys",
-            "-b", "${prefixDir.absolutePath}:/data/data/com.termux/files/usr",
-            "-b", "${homeDir.absolutePath}:/data/data/com.termux/files/home",
-            "-b", "${cacheDir.absolutePath}:/data/data/com.termux/cache",
-            "-b", "${tmpDir.absolutePath}:/tmp",
-            "-w", "/data/data/com.termux/files/home",
-            "/data/data/com.termux/files/usr/bin/env",
-            "-i",
-            "HOME=/data/data/com.termux/files/home",
-            "PREFIX=/data/data/com.termux/files/usr",
-            "TMPDIR=/data/data/com.termux/files/usr/tmp",
-            "TERM=xterm-256color",
-            "LANG=en_US.UTF-8",
-            "PATH=/data/data/com.termux/files/usr/bin:/system/bin",
-            "LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib",
-            "/data/data/com.termux/files/usr/bin/bash",
-            "-lc", shellCmd
-        )
-        return cmd
+        val proot = prootFile
+        val hasTermux = proot != null && proot.canExecute() && File(prefixDir, "bin/bash").exists()
+
+        val pb = if (hasTermux) {
+            val cmd = mutableListOf(
+                proot!!.absolutePath,
+                "--link2symlink",
+                "-b", "${prefixDir.absolutePath}:$TERMUX_PREFIX",
+                "-b", "${homeDir.absolutePath}:$TERMUX_HOME",
+                "-b", "${homeDir.absolutePath}:/home/zx",
+                "-b", "${cacheDir.absolutePath}:$TERMUX_CACHE",
+                "-w", workingDir
+            )
+            val sdcard = File("/sdcard")
+            if (sdcard.exists() && sdcard.isDirectory) {
+                cmd.addAll(listOf("-b", "/sdcard:/sdcard"))
+            }
+            cmd.addAll(
+                listOf(
+                    "$TERMUX_PREFIX/bin/env", "-i",
+                    "PREFIX=$TERMUX_PREFIX",
+                    "HOME=$TERMUX_HOME",
+                    "SHELL=$TERMUX_PREFIX/bin/bash",
+                    "TERM=xterm-256color",
+                    "LANG=en_US.UTF-8",
+                    "TMPDIR=$TERMUX_PREFIX/tmp",
+                    "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib",
+                    "PATH=$TERMUX_PREFIX/bin:/system/bin",
+                    "DEBIAN_FRONTEND=noninteractive",
+                    "$TERMUX_PREFIX/bin/bash",
+                    "--norc", "-s"
+                )
+            )
+            ProcessBuilder(cmd).apply {
+                directory(homeDir)
+                environment().apply {
+                    put("LD_LIBRARY_PATH", nativeLibDir.absolutePath)
+                    prootLoaderFile?.let { put("PROOT_LOADER", it.absolutePath) }
+                    val loader32 = File(nativeLibDir, "libproot-loader32.so")
+                    if (loader32.exists()) put("PROOT_LOADER_32", loader32.absolutePath)
+                    put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                    put("PROOT_NO_SECCOMP", "1")
+                }
+            }
+        } else {
+            // Works immediately even in host apps without Termux bootstrap yet!
+            ProcessBuilder("/system/bin/sh", "-s").apply {
+                directory(context.filesDir)
+            }
+        }
+        pb.redirectErrorStream(true)
+        return pb.start()
     }
 
-    suspend fun exec(command: String): ZxCommandResult = withContext(Dispatchers.IO) {
+    fun execBlocking(command: String): ZxCommandResult {
         val start = System.currentTimeMillis()
-        try {
-            val pb = if (prootFile != null && isCoreInstalled()) {
-                ProcessBuilder(buildProotCommand(command))
-            } else {
-                // Fallback to system sh for lightweight checks when Termux core isn't extracted yet
-                ProcessBuilder("/system/bin/sh", "-c", command)
+        return try {
+            val proc = spawnInteractiveProcess()
+            proc.outputStream.bufferedWriter().use { w ->
+                w.write(command)
+                w.write("\nexit $?\n")
+                w.flush()
             }
-            val env = pb.environment()
-            prootLoaderFile?.let { env["PROOT_LOADER"] = it.absolutePath }
-            env["PROOT_TMP_DIR"] = tmpDir.absolutePath
-            pb.redirectErrorStream(false)
-
-            val proc = pb.start()
-            val outBuf = StringBuilder()
-            val errBuf = StringBuilder()
-
-            val tOut = Thread {
-                BufferedReader(InputStreamReader(proc.inputStream)).use { r ->
-                    r.forEachLine { outBuf.append(it).append('\n') }
-                }
-            }
-            val tErr = Thread {
-                BufferedReader(InputStreamReader(proc.errorStream)).use { r ->
-                    r.forEachLine { errBuf.append(it).append('\n') }
-                }
-            }
-            tOut.start(); tErr.start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
             val code = proc.waitFor()
-            tOut.join(); tErr.join()
-
-            ZxCommandResult(code, outBuf.toString(), errBuf.toString(), System.currentTimeMillis() - start)
+            ZxCommandResult(code, out, "", System.currentTimeMillis() - start)
         } catch (t: Throwable) {
             ZxCommandResult(-1, "", t.message ?: t::class.java.simpleName, System.currentTimeMillis() - start)
         }
     }
+
+    fun abiSummary(): String = Build.SUPPORTED_ABIS.joinToString(", ")
 }

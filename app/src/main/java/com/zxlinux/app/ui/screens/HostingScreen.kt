@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,17 +80,21 @@ fun HostingScreen(
     val scope = rememberCoroutineScope()
     val hostings by cloudHub.hostings.collectAsState()
     val hostingSites by cloudHub.hostingSites.collectAsState()
-    val cfStatus by cloudHub.cfStatus.collectAsState()
 
-    var selectedProvider by remember { mutableStateOf("cloudflare") }
+    var selectedProvider by remember { mutableStateOf("infinityfree") }
     var showAddDialog by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf("") }
 
     var nameInput by remember { mutableStateOf("") }
     var siteUrlInput by remember { mutableStateOf("") }
-    var tokenInput by remember { mutableStateOf("") }
     var hostInput by remember { mutableStateOf("") }
     var userInput by remember { mutableStateOf("") }
+    var tokenInput by remember { mutableStateOf("") }
+    var pmaUrlInput by remember { mutableStateOf("") }
+    var dbHostInput by remember { mutableStateOf("") }
+    var dbNameInput by remember { mutableStateOf("") }
+    var dbUserInput by remember { mutableStateOf("") }
+    var dbPassInput by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -108,8 +113,8 @@ fun HostingScreen(
                 Icon(Icons.Rounded.ArrowBackIosNew, "Back", tint = Color.White, modifier = Modifier.size(16.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("Web Hosting", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Cloudflare • InfinityFree • Google • Netlify • Vercel", color = ZXColors.TextSecondary, fontSize = 10.sp)
+                Text("Host & phpMyAdmin", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text("InfinityFree • cPanel • Google • Netlify • Vercel", color = ZXColors.TextSecondary, fontSize = 10.sp)
             }
             IconButton(
                 onClick = { showAddDialog = true },
@@ -131,78 +136,29 @@ fun HostingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Global Edge Hosting", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(cfStatus, color = Color(0xFF67E8F9), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${hostings.size} Hosting Account(s)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Save Site + phpMyAdmin + MySQL details", color = Color(0xFF67E8F9), fontSize = 10.sp)
                 }
                 Button(
-                    onClick = {
-                        scope.launch {
-                            cloudHub.checkCloudflareGateway()
-                                .onSuccess { statusMsg = "Cloudflare: $it" }
-                                .onFailure { statusMsg = "Error: ${it.message}" }
-                        }
-                    },
+                    onClick = { showAddDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4), contentColor = Color.Black),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Ping CF", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("+ Add Host", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         // Provider Chips
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("cloudflare" to "CF", "infinityfree" to "InfinityFree", "google" to "Google", "netlify" to "Netlify", "vercel" to "Vercel").forEach { (id, label) ->
+            listOf("infinityfree" to "InfinityFree", "cpanel" to "cPanel", "google" to "Google", "netlify" to "Netlify", "vercel" to "Vercel").forEach { (id, label) ->
                 FilterChip(
                     selected = selectedProvider == id,
                     onClick = { selectedProvider = id },
                     label = { Text(label, fontSize = 9.sp, maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ZXColors.Primary.copy(alpha = 0.28f), selectedLabelColor = Color.White)
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF06B6D4).copy(alpha = 0.28f), selectedLabelColor = Color.White)
                 )
-            }
-        }
-
-        // Provider Info / Quick Setup Tip
-        ZXCard(modifier = Modifier.fillMaxWidth(), borderColor = ZXColors.CardBorderGlow.copy(alpha = 0.35f)) {
-            val (tipTitle, tipBody, consoleUrl) = when (selectedProvider) {
-                "cloudflare" -> Triple(
-                    "Cloudflare Workers & Pages (Connected)",
-                    "Account treeklyz@gmail.com linked via plugin. Gateway: https://zx-cosoc-gateway.treeklyz.workers.dev",
-                    "https://dash.cloudflare.com"
-                )
-                "infinityfree" -> Triple(
-                    "InfinityFree (Free PHP + MySQL + FTP)",
-                    "Save your ftpupload.net host, epiz_ username & domain URL below to link your site into Cosoc!",
-                    "https://app.infinityfree.com"
-                )
-                "google" -> Triple(
-                    "Google Hosting / Firebase Hosting / Cloud Run",
-                    "Add your *.web.app, *.firebaseapp.com, or *.run.app URL to monitor and combine inside Cosoc.",
-                    "https://console.firebase.google.com"
-                )
-                "netlify" -> Triple(
-                    "Netlify Live Sites API",
-                    "Save a Netlify Personal Access Token to fetch and inspect all your live sites directly.",
-                    "https://app.netlify.com"
-                )
-                else -> Triple(
-                    "Vercel Projects API",
-                    "Save a Vercel token to sync your *.vercel.app projects directly inside ZX Linux.",
-                    "https://vercel.com/dashboard"
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(tipTitle, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(tipBody, color = ZXColors.TextSecondary, fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consoleUrl))) } }, contentPadding = PaddingValues(0.dp)) {
-                        Text("Open Console →", color = ZXColors.PrimaryLight, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(onClick = onOpenCosoc, contentPadding = PaddingValues(0.dp)) {
-                        Text("Link in Cosoc →", color = ZXColors.Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
             }
         }
 
@@ -247,34 +203,77 @@ fun HostingScreen(
             }
         }
 
-        // Saved Hosting Sites
         val filtered = hostings.filter { it.provider == selectedProvider }
-        Text("SAVED ${selectedProvider.uppercase()} SITES (${filtered.size})", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-        filtered.forEach { h ->
+        Text("SAVED ${selectedProvider.uppercase()} HOSTS (${filtered.size})", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+        if (filtered.isEmpty()) {
             ZXCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(h.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(h.siteUrl, color = Color(0xFF67E8F9), fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (h.hostOrAccount.isNotBlank() || h.username.isNotBlank()) {
-                            Text("${h.hostOrAccount} ${h.username}".trim(), color = ZXColors.TextMuted, fontSize = 9.sp)
-                        }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                    Icon(Icons.Rounded.Storage, null, tint = ZXColors.TextMuted, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Add your ${selectedProvider.uppercase()} site & phpMyAdmin / DB details.", color = ZXColors.TextSecondary, fontSize = 11.sp)
+                    TextButton(onClick = { showAddDialog = true }) {
+                        Text("+ Add Hosting Details", color = Color(0xFF67E8F9), fontWeight = FontWeight.Bold)
                     }
-                    IconButton(onClick = {
-                        scope.launch {
-                            cloudHub.pingUrl(h.siteUrl)
-                                .onSuccess { Toast.makeText(context, "Ping: $it", Toast.LENGTH_SHORT).show() }
-                                .onFailure { Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                }
+            }
+        } else {
+            filtered.forEach { h ->
+                ZXCard(modifier = Modifier.fillMaxWidth(), borderColor = Color(0xFF06B6D4).copy(alpha = 0.35f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(h.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(h.siteUrl, color = Color(0xFF67E8F9), fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    cloudHub.pingUrl(h.siteUrl)
+                                        .onSuccess { Toast.makeText(context, "Ping: $it", Toast.LENGTH_SHORT).show() }
+                                        .onFailure { Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                                }
+                            }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Refresh, "Ping", tint = ZXColors.Green, modifier = Modifier.size(16.dp)) }
+                            IconButton(onClick = { cloudHub.removeHosting(h.id) }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Delete, "Delete", tint = ZXColors.Red, modifier = Modifier.size(16.dp))
+                            }
                         }
-                    }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Refresh, "Ping", tint = ZXColors.Green, modifier = Modifier.size(16.dp)) }
-                    IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Site URL", h.siteUrl))
-                        Toast.makeText(context, "Copied URL", Toast.LENGTH_SHORT).show()
-                    }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.ContentCopy, "Copy", tint = ZXColors.TextSecondary, modifier = Modifier.size(15.dp)) }
-                    if (h.id != "cf-default") {
-                        IconButton(onClick = { cloudHub.removeHosting(h.id) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Delete, "Delete", tint = ZXColors.Red, modifier = Modifier.size(16.dp))
+                        if (h.dbHost.isNotBlank() || h.dbName.isNotBlank() || h.dbUser.isNotBlank()) {
+                            Text(
+                                "MySQL: ${h.dbHost} • DB: ${h.dbName} • User: ${h.dbUser}",
+                                color = ZXColors.TextSecondary,
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (h.phpMyAdminUrl.startsWith("http")) {
+                                Button(
+                                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(h.phpMyAdminUrl))) } },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ZXColors.Primary),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.OpenInBrowser, null, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Open phpMyAdmin", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (h.dbHost.isNotBlank() || h.dbName.isNotBlank()) {
+                                Button(
+                                    onClick = {
+                                        val creds = "DB_HOST=${h.dbHost}\nDB_NAME=${h.dbName}\nDB_USER=${h.dbUser}\nDB_PASS=${h.dbPass}\nPHPMYADMIN=${h.phpMyAdminUrl}"
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("DB Credentials", creds))
+                                        Toast.makeText(context, "Copied DB credentials (.env)", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ZXColors.SurfaceElevated),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Copy .env", fontSize = 9.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -287,14 +286,21 @@ fun HostingScreen(
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("Add ${selectedProvider.uppercase()} Hosting", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("Add ${selectedProvider.uppercase()} + phpMyAdmin", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(nameInput, { nameInput = it }, label = { Text("Site Label") }, singleLine = true, colors = darkFieldColors())
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(nameInput, { nameInput = it }, label = { Text("Label (e.g. My Site)") }, singleLine = true, colors = darkFieldColors())
                     OutlinedTextField(siteUrlInput, { siteUrlInput = it }, label = { Text("Public Site URL") }, placeholder = { Text("https://mysite.infinityfreeapp.com") }, singleLine = true, colors = darkFieldColors())
-                    OutlinedTextField(hostInput, { hostInput = it }, label = { Text("FTP Host / Account ID (optional)") }, placeholder = { Text("ftpupload.net") }, singleLine = true, colors = darkFieldColors())
-                    OutlinedTextField(userInput, { userInput = it }, label = { Text("Username (optional)") }, singleLine = true, colors = darkFieldColors())
-                    OutlinedTextField(tokenInput, { tokenInput = it }, label = { Text("API Token (Netlify/Vercel/CF)") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(pmaUrlInput, { pmaUrlInput = it }, label = { Text("phpMyAdmin URL") }, placeholder = { Text("https://cpanel.infinityfree.com/pma") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(dbHostInput, { dbHostInput = it }, label = { Text("MySQL Hostname") }, placeholder = { Text("sql123.infinityfree.com") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(dbNameInput, { dbNameInput = it }, label = { Text("Database Name") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(dbUserInput, { dbUserInput = it }, label = { Text("DB Username") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(dbPassInput, { dbPassInput = it }, label = { Text("DB Password") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(hostInput, { hostInput = it }, label = { Text("FTP Host (optional)") }, singleLine = true, colors = darkFieldColors())
+                    OutlinedTextField(userInput, { userInput = it }, label = { Text("FTP Username (optional)") }, singleLine = true, colors = darkFieldColors())
+                    if (selectedProvider in setOf("netlify", "vercel")) {
+                        OutlinedTextField(tokenInput, { tokenInput = it }, label = { Text("API Token") }, singleLine = true, colors = darkFieldColors())
+                    }
                 }
             },
             confirmButton = {
@@ -303,15 +309,20 @@ fun HostingScreen(
                         SavedHosting(
                             id = "${selectedProvider}-${System.currentTimeMillis()}",
                             provider = selectedProvider,
-                            name = nameInput.ifBlank { "${selectedProvider.uppercase()} Site" },
+                            name = nameInput.ifBlank { "${selectedProvider.uppercase()} Host" },
                             siteUrl = siteUrlInput.trim(),
                             token = tokenInput.trim(),
                             hostOrAccount = hostInput.trim(),
-                            username = userInput.trim()
+                            username = userInput.trim(),
+                            phpMyAdminUrl = pmaUrlInput.trim(),
+                            dbHost = dbHostInput.trim(),
+                            dbName = dbNameInput.trim(),
+                            dbUser = dbUserInput.trim(),
+                            dbPass = dbPassInput.trim()
                         )
                     )
                     showAddDialog = false
-                    nameInput = ""; siteUrlInput = ""; tokenInput = ""; hostInput = ""; userInput = ""
+                    nameInput = ""; siteUrlInput = ""; pmaUrlInput = ""; dbHostInput = ""; dbNameInput = ""; dbUserInput = ""; dbPassInput = ""; hostInput = ""; userInput = ""; tokenInput = ""
                 }) { Text("Save", color = ZXColors.Primary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = ZXColors.TextSecondary) } }

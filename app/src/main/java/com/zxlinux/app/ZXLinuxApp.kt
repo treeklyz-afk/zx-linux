@@ -47,9 +47,17 @@ class ZXLinuxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ErrorLogManager.init(this)
-        com.zxlinux.sdk.ZxSdk.init(this)
         prefs = AppPreferences(this)
         bootstrap = UbuntuBootstrap(this)
+        com.zxlinux.sdk.ZxTerminalSdk.setRuntime(
+            com.zxlinux.sdk.ZxProotRuntime(
+                context = this,
+                prefixDir = bootstrap.rootfsDir,
+                homeDir = bootstrap.homeDir,
+                cacheDir = bootstrap.cacheDir,
+                tmpDir = bootstrap.prootTmpDir
+            )
+        )
         engine = UbuntuEngine(this, bootstrap, prefs)
         fileRepo = FileRepository(this, bootstrap)
         projectRepo = ProjectRepository(bootstrap)

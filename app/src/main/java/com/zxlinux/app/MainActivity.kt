@@ -333,7 +333,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v8.1.0 • Cloud & Termux SDK", fontSize = 11.sp, color = ZXColors.Green)
+                    Text("v8.2.0 • Owner: Raja-Dev", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -504,7 +504,11 @@ private fun ZXLinuxRoot(
                         )
                         SubScreen.COSOC -> CosocScreen(
                             cloudHub = app.cloudHubManager,
-                            onBack = { activeSubScreen = SubScreen.NONE }
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenVideoPlayer = { activeSubScreen = SubScreen.VIDEO_PLAYER },
+                            onOpenBackendHost = { activeSubScreen = SubScreen.BACKEND_HOST },
+                            onOpenHosting = { activeSubScreen = SubScreen.HOSTING },
+                            onOpenStorage = { activeSubScreen = SubScreen.CLOUD_STORAGE }
                         )
                         SubScreen.NONE -> {
                             when (tab) {
@@ -607,18 +611,14 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v8.1.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v8.2.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Pure Dark • Material Edition:\n\n" +
-                        "• 100% ZX Linux Branding & Full-Screen Edge-to-Edge UI\n" +
-                        "• Safe Install Guard: Installed tools show Already Installed (uninstall via File Manager → PKGs)\n" +
-                        "• Supercharged Termux++ Terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`)\n" +
-                        "• Dark Mobile Real VS Code (code-server ARM64)\n" +
-                        "• Hot-Updateable zx1.tar Pack Hub (no APK reinstall needed)\n" +
-                        "• Dedicated Deploy Hub (Telegram Polling + Cloudflared)\n" +
-                        "• Embedded ZX Linux ARM64 Core + GitHub Connector\n" +
-                        "• Copyable Error Log System",
+                    "Owner: Raja-Dev\n\n" +
+                        "• Fixed Native Termux Terminal (typing, working CTRL, ^C, Copy, Paste, Select & Multi-Session)\n" +
+                        "• Cosoc All-in-One Hub: Video Player, Render Host (Token), Host & phpMyAdmin, Storage (B2 / Cloudinary / Supabase), Unified Server\n" +
+                        "• Pure Terminal SDK (.aar, .jar, .tar) ready for ANY Android app\n" +
+                        "• Cloud Maintenance & Update Patch Sync Active",
                     color = ZXColors.TextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
