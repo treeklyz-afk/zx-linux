@@ -28,14 +28,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,8 +128,28 @@ fun TerminalScreen(
     var altLatched by remember { mutableStateOf(false) }
     var historyIdx by remember { mutableIntStateOf(-1) }
     var showHistoryDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showSelectDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<TermuxSessionInfo?>(null) }
     var renameText by remember { mutableStateOf("") }
+
+    fun copyAllOutput() {
+        val all = activeSession?.lines?.joinToString("\n") { AnsiParser.stripAnsi(it.rawText) }.orEmpty()
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("Termux Output", all))
+        Toast.makeText(context, "Copied session output", Toast.LENGTH_SHORT).show()
+    }
+
+    fun pasteFromClipboard() {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val pasted = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        if (pasted.isBlank()) {
+            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        input += pasted.replace("\r", "")
+        Toast.makeText(context, "Pasted ${pasted.length} chars", Toast.LENGTH_SHORT).show()
+    }
 
     LaunchedEffect(canRun) {
         sessionMgr.ensureDefaultSession()
@@ -407,22 +432,31 @@ fun TerminalScreen(
                     }
                 }
             } else {
-                // Terminal Output Area (maximum screen height!)
-                LazyColumn(
-                    state = listState,
+                // Terminal Output Area — Selectable text (long-press any line for Copy/Select handles!)
+                SelectionContainer(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    items(activeSession?.lines.orEmpty(), key = { it.id }) { line ->
-                        Text(
-                            text = AnsiParser.parse(line.rawText),
-                            color = if (line.isError) Color(0xFFFF6B6B) else Color.White,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * 1.32f).sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .combinedClickable(
+                                onClick = { keyboard?.show() },
+                                onLongClick = { showMoreMenu = true }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        items(activeSession?.lines.orEmpty(), key = { it.id }) { line ->
+                            Text(
+                                text = AnsiParser.parse(line.rawText),
+                                color = if (line.isError) Color(0xFFFF6B6B) else Color.White,
+                                fontSize = fontSize.sp,
+                                lineHeight = (fontSize * 1.32f).sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
 
@@ -474,34 +508,35 @@ fun TerminalScreen(
                 }
             }
 
-            // Authentic Termux 2-Row Flat Extra Keys Bar (pure black, subtle hairlines)
+            // Authentic Termux Flat Extra Keys Bar with COPY / PASTE / SELECT
             HorizontalDivider(color = TermuxKeyDivider, thickness = 0.7.dp)
             Row(modifier = Modifier.fillMaxWidth().background(TermuxBlack)) {
                 TermuxKey(label = "≡", modifier = Modifier.weight(1f)) { scope.launch { drawerState.open() } }
                 TermuxKey(label = "ESC", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B") }
-                TermuxKey(label = "/", modifier = Modifier.weight(1f)) { input += "/" }
-                TermuxKey(label = "−", modifier = Modifier.weight(1f)) { input += "-" }
-                TermuxKey(label = "HOME", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[H") }
+                TermuxKey(label = "COPY", modifier = Modifier.weight(1f)) { copyAllOutput() }
+                TermuxKey(label = "PASTE", modifier = Modifier.weight(1f)) { pasteFromClipboard() }
+                TermuxKey(label = "SEL", modifier = Modifier.weight(1f)) { showSelectDialog = true }
                 TermuxKey(label = "↑", modifier = Modifier.weight(1f)) {
                     if (history.isNotEmpty()) {
                         historyIdx = (historyIdx + 1).coerceAtMost(history.lastIndex)
                         input = history[historyIdx]
                     }
                 }
-                TermuxKey(label = "END", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[F") }
                 TermuxKey(label = "PGUP", modifier = Modifier.weight(1f)) {
                     scope.launch {
                         val cur = listState.firstVisibleItemIndex
                         listState.animateScrollToItem((cur - 12).coerceAtLeast(0))
                     }
                 }
+                TermuxKey(label = "MORE", modifier = Modifier.weight(1f)) { showMoreMenu = true }
             }
             HorizontalDivider(color = TermuxKeyDivider, thickness = 0.5.dp)
             Row(modifier = Modifier.fillMaxWidth().background(TermuxBlack)) {
                 TermuxKey(label = "TAB", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\t") }
                 TermuxKey(label = "CTRL", active = ctrlLatched, modifier = Modifier.weight(1f)) { ctrlLatched = !ctrlLatched }
                 TermuxKey(label = "ALT", active = altLatched, modifier = Modifier.weight(1f)) { altLatched = !altLatched }
-                TermuxKey(label = "←", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[D") }
+                TermuxKey(label = "/", modifier = Modifier.weight(1f)) { input += "/" }
+                TermuxKey(label = "−", modifier = Modifier.weight(1f)) { input += "-" }
                 TermuxKey(label = "↓", modifier = Modifier.weight(1f)) {
                     if (historyIdx > 0) {
                         historyIdx--
@@ -511,7 +546,6 @@ fun TerminalScreen(
                         input = ""
                     }
                 }
-                TermuxKey(label = "→", modifier = Modifier.weight(1f)) { sessionMgr.sendRawInput("\u001B[C") }
                 TermuxKey(label = "PGDN", modifier = Modifier.weight(1f)) {
                     scope.launch {
                         val sz = activeSession?.lines?.size ?: 0
@@ -521,6 +555,83 @@ fun TerminalScreen(
                 TermuxKey(label = "|", modifier = Modifier.weight(1f)) { input += "|" }
             }
         }
+    }
+
+    // Authentic Termux Long-Press / MORE Context Menu
+    if (showMoreMenu) {
+        AlertDialog(
+            onDismissRequest = { showMoreMenu = false },
+            containerColor = TermuxDrawerBg,
+            title = { Text("Termux Options", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = { showMoreMenu = false; showSelectDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.SelectAll, null, tint = TermuxGreen, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Select & Copy Text (Multi-line)", color = Color.White, modifier = Modifier.weight(1f))
+                    }
+                    TextButton(onClick = { showMoreMenu = false; copyAllOutput() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.ContentCopy, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copy All Output", color = Color.White, modifier = Modifier.weight(1f))
+                    }
+                    TextButton(onClick = { showMoreMenu = false; pasteFromClipboard() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.ContentPaste, null, tint = TermuxGreen, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Paste from Clipboard", color = Color.White, modifier = Modifier.weight(1f))
+                    }
+                    TextButton(onClick = { showMoreMenu = false; sessionMgr.clearActiveSession() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.DeleteSweep, null, tint = Color(0xFFFFB74D), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Clear Terminal", color = Color.White, modifier = Modifier.weight(1f))
+                    }
+                    TextButton(onClick = { showMoreMenu = false; sessionMgr.restartActiveSession() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Refresh, null, tint = Color(0xFF90CAF9), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reset Session", color = Color.White, modifier = Modifier.weight(1f))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMoreMenu = false }) { Text("Close", color = TermuxGreen) } }
+        )
+    }
+
+    // Full Scrollback Selectable Text Modal (for smooth multi-screen drag selection + copy!)
+    if (showSelectDialog) {
+        val fullText = activeSession?.lines?.joinToString("\n") { AnsiParser.stripAnsi(it.rawText) }.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showSelectDialog = false },
+            containerColor = TermuxBlack,
+            title = { Text("Select Text (Long-press)", color = TermuxGreen, fontFamily = FontFamily.Monospace, fontSize = 14.sp) },
+            text = {
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                            .background(Color(0xFF0E0E0E), RoundedCornerShape(8.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = fullText.ifBlank { "(No output yet)" },
+                            color = Color.White,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.35f).sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { copyAllOutput(); showSelectDialog = false }) {
+                    Text("Copy All", color = TermuxGreen, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSelectDialog = false }) { Text("Close", color = Color(0xFFBDBDBD)) }
+            }
+        )
     }
 
     // Rename Session Dialog (triggered by long-pressing a session inside drawer)

@@ -12,7 +12,7 @@ set -euo pipefail
 # ==============================================================================
 
 OUT_DIR="${1:-dist}"
-VERSION="8.0.0"
+VERSION="8.1.0"
 RELEASE_BASE="https://github.com/treeklyz-afk/zx-linux/releases/latest/download"
 TERMUX_BASE="https://packages.termux.dev/apt/termux-main"
 WORK_DIR="$(mktemp -d -t zx-v8-packs-XXXXXX)"
@@ -265,7 +265,7 @@ cat > "$OUT_DIR/manifest.json" <<EOF
     "toolchain": true
   },
   "update": {
-    "latest_version_code": 14,
+    "latest_version_code": 15,
     "latest_version_name": "${VERSION}",
     "apk_url": "${RELEASE_BASE}/ZX-Linux-ARM64-v${VERSION}.apk",
     "changelog": "Ultra-light APK (~15-20MB), real card images, full Termux cache bind fix, EPERM fallback fix, zx-linux.tar + zx-media.tar, Airgorah removed, Video Downloader moved to Settings.",

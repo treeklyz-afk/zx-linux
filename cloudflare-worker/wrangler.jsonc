@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zx-cosoc-gateway",
+  "main": "worker.js",
+  "compatibility_date": "2027-01-01",
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "COSOC_KV",
+      "id": "99d848d6db2d4d4a9306dcf90c371a17"
+    }
+  ]
+}

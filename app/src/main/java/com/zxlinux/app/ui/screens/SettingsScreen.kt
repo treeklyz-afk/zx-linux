@@ -100,7 +100,12 @@ fun SettingsScreen(
     onOpenDesktop: () -> Unit,
     onOpenPackHub: () -> Unit,
     onOpenDeployHub: () -> Unit,
-    onOpenVideoDownloader: () -> Unit = {}
+    onOpenVideoDownloader: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
+    onOpenFiles: () -> Unit = {},
+    onOpenCodeEditor: () -> Unit = {},
+    onOpenToolchain: () -> Unit = {},
+    onOpenCosoc: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,6 +179,49 @@ fun SettingsScreen(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        SectionLabel("TERMUX & WORKSPACE TOOLS")
+
+        SettingsMenuRow(
+            title = "Termux Terminal",
+            subtitle = "Multi-session bash • Select, Copy & Paste enabled",
+            icon = Icons.Rounded.Terminal,
+            iconTint = ZXColors.Green,
+            trailingBadge = "Open"
+        ) { onOpenTerminal() }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
+            title = "File Manager",
+            subtitle = "Browse /home/zx, SDCard & uninstall PKGs",
+            icon = Icons.Rounded.Cloud,
+            iconTint = ZXColors.Amber,
+            trailingBadge = "Open"
+        ) { onOpenFiles() }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
+            title = "Code Editor",
+            subtitle = "Fast offline mobile code editor",
+            icon = Icons.Rounded.Code,
+            iconTint = ZXColors.Blue,
+            trailingBadge = "Open"
+        ) { onOpenCodeEditor() }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
+            title = "Toolchain Packages",
+            subtitle = "Install Termux ARM64 languages & tools",
+            icon = Icons.Rounded.Tune,
+            iconTint = ZXColors.PrimaryLight,
+            trailingBadge = "Open"
+        ) { onOpenToolchain() }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
+            title = "Cosoc Cloudflare Gateway",
+            subtitle = "zx-cosoc-gateway.treeklyz.workers.dev • SDK v8.1.0",
+            icon = Icons.Rounded.Public,
+            iconTint = Color(0xFF06B6D4),
+            trailingBadge = "Live"
+        ) { onOpenCosoc() }
 
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("SYSTEM & PACKAGES")
@@ -321,7 +369,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v8.0.0 • Ultra-Light Termux ARM64 & Settings Hub", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v8.1.0 • Cosoc Cloudflare, Cloud Suite & Termux SDK", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -476,8 +524,10 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v8.0.0\nPure Dark • Ultra-Light Termux ARM64\n\n" +
-                        "Embedded ZX Linux ARM64 Core with Android-safe PRoot, safe dependency guard (uninstall inside File Manager → PKGs), Termux++ terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`), Mobile Dark Real VS Code, hot-updateable zx-linux.tar Pack Hub, dedicated Deploy Hub, GitHub Connector, and copyable Error Logs.",
+                    "ZX Linux v8.1.0\nCloud Suite • Cosoc Cloudflare Gateway • Termux SDK\n\n" +
+                        "New Home Suite: Any Video Player, Backend Host (Render/GitHub/API), Web Hosting (Cloudflare/InfinityFree/Google/Netlify/Vercel), Cloud Storage (B2/Cloudinary/Supabase/R2), and Cosoc All-in-One Unified Server.\n\n" +
+                        "All Termux & Dev Tools (Terminal with Select/Copy/Paste, Pack Hub, File Manager, Code Editor, Toolchain) live cleanly inside Settings.\n\n" +
+                        "Reusable SDK published as .aar, .jar & .tar on GitHub Releases.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
             },

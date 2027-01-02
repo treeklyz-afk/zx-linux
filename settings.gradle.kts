@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ZXLinux"
-include(":app")
+include(":app", ":zxsdk")

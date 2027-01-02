@@ -12,8 +12,8 @@ android {
         applicationId = "com.zxlinux.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "8.0.0"
+        versionCode = 15
+        versionName = "8.1.0"
         resourceConfigurations += listOf("en")
 
         ndk {
@@ -71,6 +71,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":zxsdk"))
+
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
 

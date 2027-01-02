@@ -22,7 +22,7 @@ import java.net.URL
  */
 class GitHubConnector(
     private val engine: UbuntuEngine,
-    private val prefs: AppPreferences
+    val prefs: AppPreferences
 ) {
     private val _user = MutableStateFlow<GitHubUser?>(null)
     val user: StateFlow<GitHubUser?> = _user.asStateFlow()

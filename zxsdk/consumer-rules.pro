@@ -1,0 +1,2 @@
+-keep class com.zxlinux.sdk.** { *; }
+-dontwarn com.zxlinux.sdk.**

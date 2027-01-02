@@ -19,7 +19,12 @@ enum class SubScreen {
     DEPLOY_HUB,
     ZX_STUDIO,
     AIRGORAH,
-    VIDEO_DOWNLOAD
+    VIDEO_DOWNLOAD,
+    VIDEO_PLAYER,
+    BACKEND_HOST,
+    HOSTING,
+    CLOUD_STORAGE,
+    COSOC
 }
 
 enum class UbuntuState {

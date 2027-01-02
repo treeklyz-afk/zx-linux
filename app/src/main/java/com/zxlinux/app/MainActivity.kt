@@ -78,7 +78,12 @@ import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
+import com.zxlinux.app.ui.screens.BackendHostScreen
+import com.zxlinux.app.ui.screens.CloudStorageScreen
+import com.zxlinux.app.ui.screens.CosocScreen
+import com.zxlinux.app.ui.screens.HostingScreen
 import com.zxlinux.app.ui.screens.VideoDownloadScreen
+import com.zxlinux.app.ui.screens.VideoPlayerScreen
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
 import androidx.compose.ui.platform.LocalContext
@@ -328,7 +333,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v8.0.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
+                    Text("v8.1.0 • Cloud & Termux SDK", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -475,12 +480,39 @@ private fun ZXLinuxRoot(
                                 app.termuxSessionManager.sendCommand(cmd)
                             }
                         )
+                        SubScreen.VIDEO_PLAYER -> VideoPlayerScreen(
+                            cloudHub = app.cloudHubManager,
+                            engine = app.engine,
+                            zxPackManager = app.zxPackManager,
+                            onBack = { activeSubScreen = SubScreen.NONE }
+                        )
+                        SubScreen.BACKEND_HOST -> BackendHostScreen(
+                            cloudHub = app.cloudHubManager,
+                            githubConnector = app.githubConnector,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenCosoc = { activeSubScreen = SubScreen.COSOC }
+                        )
+                        SubScreen.HOSTING -> HostingScreen(
+                            cloudHub = app.cloudHubManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenCosoc = { activeSubScreen = SubScreen.COSOC }
+                        )
+                        SubScreen.CLOUD_STORAGE -> CloudStorageScreen(
+                            cloudHub = app.cloudHubManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenCosoc = { activeSubScreen = SubScreen.COSOC }
+                        )
+                        SubScreen.COSOC -> CosocScreen(
+                            cloudHub = app.cloudHubManager,
+                            onBack = { activeSubScreen = SubScreen.NONE }
+                        )
                         SubScreen.NONE -> {
                             when (tab) {
                                 NavTab.HOME -> HomeScreen(
                                     status = extractionStatus,
                                     tools = tools,
                                     zxPackManager = app.zxPackManager,
+                                    cloudHub = app.cloudHubManager,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onOpenProInfo = { showProInfoDialog = true },
                                     onExtractUbuntu = { triggerExtraction(force = true) },
@@ -553,10 +585,15 @@ private fun ZXLinuxRoot(
                                     onRestoreBackup = onRestoreBackup,
                                     onReextractUbuntu = { triggerExtraction(force = true) },
                                     onReplayOnboarding = { app.prefs.setOnboardingCompleted(false) },
-                                    onOpenDesktop = { Toast.makeText(context, "Desktop removed in v7.0 (Pure Termux Edition)", Toast.LENGTH_SHORT).show() },
+                                    onOpenDesktop = { Toast.makeText(context, "Desktop removed (Pure Termux Edition)", Toast.LENGTH_SHORT).show() },
                                     onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                                     onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB },
-                                    onOpenVideoDownloader = { activeSubScreen = SubScreen.VIDEO_DOWNLOAD }
+                                    onOpenVideoDownloader = { activeSubScreen = SubScreen.VIDEO_DOWNLOAD },
+                                    onOpenTerminal = { activeSubScreen = SubScreen.TERMINAL },
+                                    onOpenFiles = { filesInitialPath = "/home/zx"; activeSubScreen = SubScreen.FILES },
+                                    onOpenCodeEditor = { activeSubScreen = SubScreen.CODE_EDITOR },
+                                    onOpenToolchain = { activeSubScreen = SubScreen.TOOLCHAIN },
+                                    onOpenCosoc = { activeSubScreen = SubScreen.COSOC }
                                 )
                             }
                         }
@@ -570,7 +607,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v8.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v8.1.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

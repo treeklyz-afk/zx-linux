@@ -40,10 +40,13 @@ class ZXLinuxApp : Application() {
         private set
     lateinit var termuxSessionManager: TermuxSessionManager
         private set
+    lateinit var cloudHubManager: CloudHubManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
         ErrorLogManager.init(this)
+        com.zxlinux.sdk.ZxSdk.init(this)
         prefs = AppPreferences(this)
         bootstrap = UbuntuBootstrap(this)
         engine = UbuntuEngine(this, bootstrap, prefs)
@@ -56,6 +59,7 @@ class ZXLinuxApp : Application() {
         videoDownloaderManager = VideoDownloaderManager(this, engine)
         remoteConfigManager = RemoteConfigManager(this)
         termuxSessionManager = TermuxSessionManager(engine)
+        cloudHubManager = CloudHubManager(this)
         bootstrap.checkState()
         zxPackManager.refreshInstalledState()
     }

@@ -1,4 +1,4 @@
-name: Build ZX Linux v8.0 (Ultra-Light APK + zx-linux.tar + zx-media.tar)
+name: Build ZX Linux v8.1 (Cloud Suite + Cosoc CF + SDK .aar/.jar/.tar)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish GitHub Release with APK, zx-linux.tar, zx-media.tar & manifest.json"
+        description: "Publish GitHub Release with APK, packs, manifest & SDK (.aar, .jar, .tar)"
         required: false
         default: true
         type: boolean
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v8.0.0 Ultra-Light APK + zx-linux.tar + zx-media.tar
+    name: Build v8.1.0 APK + Packs + Reusable SDK (.aar/.jar/.tar)
     runs-on: ubuntu-latest
 
     steps:
@@ -46,8 +46,25 @@ jobs:
           chmod +x scripts/prepare-assets.sh scripts/build-zx-packs.sh
           bash scripts/prepare-assets.sh
 
-      - name: Build Ultra-Light Debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
+      - name: Build v8.1.0 Ultra-Light APK & Reusable :zxsdk AAR
+        run: gradle :zxsdk:assembleRelease :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Package SDK artifacts (.aar, .jar, .tar)
+        run: |
+          mkdir -p dist sdk_bundle/sample sdk_bundle/cloudflare-worker
+          AAR="zxsdk/build/outputs/aar/zxsdk-release.aar"
+          cp "$AAR" "dist/zx-linux-sdk-8.1.0.aar"
+          # Extract classes.jar cleanly from the AAR for standalone JVM/Android JAR usage
+          unzip -p "$AAR" classes.jar > "dist/zx-linux-sdk-8.1.0.jar"
+          # Build complete SDK .tar (XZ compressed) bundle with AAR + JAR + docs + sample + Cloudflare Worker
+          cp "dist/zx-linux-sdk-8.1.0.aar" sdk_bundle/
+          cp "dist/zx-linux-sdk-8.1.0.jar" sdk_bundle/
+          cp zxsdk/README.md zxsdk/consumer-rules.pro sdk_bundle/
+          cp zxsdk/sample/MainActivitySample.kt sdk_bundle/sample/
+          cp cloudflare-worker/worker.js cloudflare-worker/wrangler.jsonc sdk_bundle/cloudflare-worker/
+          tar -cJf "dist/zx-linux-sdk-8.1.0.tar" -C sdk_bundle .
+          rm -rf sdk_bundle
+          ls -lh dist/zx-linux-sdk-8.1.0.*
 
       - name: Build zx-linux.tar, zx-media.tar & manifest.json
         env:
@@ -56,22 +73,36 @@ jobs:
           mkdir -p dist
           bash scripts/build-zx-packs.sh dist
 
-      - name: Inspect & verify APK size, packs & manifest.json
+      - name: Inspect & verify APK, packs, manifest.json & SDK (.aar/.jar/.tar)
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v8.0.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v8.1.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import json, os, tarfile, zipfile
 
-          apk_sz = os.path.getsize("dist/ZX-Linux-ARM64-v8.0.0.apk")
+          apk_sz = os.path.getsize("dist/ZX-Linux-ARM64-v8.1.0.apk")
           print(f"APK size: {apk_sz} bytes ({apk_sz / (1024*1024):.2f} MB)")
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v8.0.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v8.1.0.apk") as z:
               names = set(z.namelist())
               assert "assets/ubuntu/termux-bootstrap-aarch64.bin" not in names, "Bootstrap must live in zx-linux.tar!"
               assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names, "No Ubuntu rootfs!"
               assert "lib/arm64-v8a/libproot.so" in names, "Missing libproot.so!"
               print("APK clean & lightweight OK!")
+
+          # Verify SDK .aar, .jar, .tar
+          for f, kind in [("zx-linux-sdk-8.1.0.aar", "zip"), ("zx-linux-sdk-8.1.0.jar", "zip"), ("zx-linux-sdk-8.1.0.tar", "tar")]:
+              path = f"dist/{f}"
+              assert os.path.exists(path) and os.path.getsize(path) > 1000, f"{f} missing or empty!"
+              if kind == "zip":
+                  with zipfile.ZipFile(path) as z:
+                      assert len(z.namelist()) >= 2, f"{f} too few entries!"
+              else:
+                  with tarfile.open(path, "r:xz") as t:
+                      names = t.getnames()
+                      assert any("zx-linux-sdk-8.1.0.aar" in n for n in names), "tar missing AAR!"
+                      assert any("zx-linux-sdk-8.1.0.jar" in n for n in names), "tar missing JAR!"
+              print(f"SDK {f} OK! size={os.path.getsize(path)} bytes")
 
           for pack in ("zx-linux.tar", "zx-media.tar"):
               path = f"dist/{pack}"
@@ -89,47 +120,54 @@ jobs:
                   print(f"{pack} OK! size={os.path.getsize(path)/(1024*1024):.1f}MB debs={debs} boot={has_boot}")
 
           mj = json.loads(open("dist/manifest.json").read())
-          assert mj["version"] == "8.0.0" and len(mj["packs"]) == 2
+          assert mj["version"] == "8.1.0" and len(mj["packs"]) == 2
           print(f"manifest.json OK! version={mj['version']} packs={[p['id'] for p in mj['packs']]}")
           PY
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v8.0.0-Bundle
+          name: ZX-Linux-v8.1.0-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v8.0.0.apk
+            dist/ZX-Linux-ARM64-v8.1.0.apk
             dist/zx-linux.tar
             dist/zx-media.tar
             dist/manifest.json
+            dist/zx-linux-sdk-8.1.0.aar
+            dist/zx-linux-sdk-8.1.0.jar
+            dist/zx-linux-sdk-8.1.0.tar
           retention-days: 30
 
       - name: Publish GitHub Release (latest)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v8.0.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v8.0.0 — Ultra-Light Termux ARM64 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v8.1.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v8.1.0 — Cloud Suite, Cosoc CF Gateway & Termux SDK (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v8.0.0 — Ultra-Light APK + Full Termux Linux Core
+            ## ZX Linux v8.1.0 — Cloud Suite, Cosoc Cloudflare Gateway & Reusable SDK
 
-            ### Assets
-            - **`ZX-Linux-ARM64-v8.0.0.apk`** — **Ultra-light APK (~15–20 MB!)** with real custom 16:9 Home card images, authentic multi-session Termux UI, and Settings Hub!
-            - **`zx-linux.tar`** — Complete **Termux ARM64 Core + Deploy/Linux Pack** (`bootstrap-aarch64.zip`, `python`, `git`, `openssh`, `cloudflared`, `gh`, `jq`, `nano`, `zip`, `unzip`, `htop`, `zx-tunnel`, `zx-gh-push`, `zx-fix`, `zx-pack`).
-            - **`zx-media.tar`** — **Latest Media Tools Pack** (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python`).
-            - **`manifest.json`** — Real-time Maintenance Mode, Feature Flags, Announcement Banner & SHA-256 pack catalog.
+            ### App & Pack Assets
+            - **`ZX-Linux-ARM64-v8.1.0.apk`** — Lightweight APK with new **Cloud & Media Suite** Home UI (5 real custom 16:9 images), Settings-hosted Termux/Dev Tools, and **Termux Select / Copy / Paste**!
+            - **`zx-linux.tar`** — Termux ARM64 Core + Deploy/Linux Pack (`python`, `git`, `openssh`, `cloudflared`, `gh`, `jq`, `nano`, `zip`, `unzip`, `htop`).
+            - **`zx-media.tar`** — Latest Media Tools Pack (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`).
+            - **`manifest.json`** — Remote config, Maintenance Mode & SHA-256 pack catalog.
 
-            ### Fixes & Highlights
-            - **Fixed Screenshot Bugs**:
-              - **`EPERM` on `/sdcard/ZXLinux/packs/`**: Real 1-byte write-probe in both Kotlin & bash `zx-pack` with automatic fallback to app storage (plus 1-tap `Grant All Files Access` button!).
-              - **`/data/data/com.termux/cache/apt/archives/partial is missing`**: Bound Termux cache dir inside PRoot + added `zx-fix` lock/dir repair!
-              - Floating Video Downloader icon now **auto-hides inside ZX Linux** so it never covers the Termux keyboard!
-            - **Removed Airgorah, Desktop & 3D Studio** for maximum speed and minimal size!
-            - **Settings Hub**: Moved **Floating Video Downloader**, **Cloudflare Tunnel**, **Telegram Bot Polling**, and **GitHub Connect** (inline dialog!) neatly into Settings!
+            ### Reusable ZX Linux SDK (for ANY Android / Kotlin / Java App)
+            - **`zx-linux-sdk-8.1.0.aar`** — Android Library Archive (`com.zxlinux.sdk`)
+            - **`zx-linux-sdk-8.1.0.jar`** — Standalone classes JAR
+            - **`zx-linux-sdk-8.1.0.tar`** — Complete SDK bundle (`.aar`, `.jar`, ProGuard rules, README, sample app, Cloudflare Worker source)
+
+            ### Live Cloudflare Cosoc Gateway
+            - Deployed live on your connected Cloudflare account: **`https://zx-cosoc-gateway.treeklyz.workers.dev`**
+            - KV-backed unified proxy routing: `/api/*` → Backend Host (Render/API), `/media/*` → Storage (B2/Cloudinary/Supabase/R2), `/*` → Hosting (InfinityFree/Google/Netlify/Vercel/CF)
           files: |
-            dist/ZX-Linux-ARM64-v8.0.0.apk
+            dist/ZX-Linux-ARM64-v8.1.0.apk
             dist/zx-linux.tar
             dist/zx-media.tar
             dist/manifest.json
+            dist/zx-linux-sdk-8.1.0.aar
+            dist/zx-linux-sdk-8.1.0.jar
+            dist/zx-linux-sdk-8.1.0.tar
           generate_release_notes: false
