@@ -40,9 +40,8 @@ class UbuntuBootstrap(private val context: Context) {
     val prootTmpDir: File = File(context.cacheDir, "proot_tmp")
     val persistentSdDir: File = File("/sdcard/ZXLinux")
     val persistentPacksDir: File = File(persistentSdDir, "packs")
-    private val readyMarker: File = File(ubuntuRoot, ".zx_v8_ready")
 
-    private val _status = MutableStateFlow(ExtractionStatus(rootfsVersion = "Termux ARM64 (v8.0)"))
+    private val _status = MutableStateFlow(ExtractionStatus(rootfsVersion = "Termux ARM64 (v8.3)"))
     val status: StateFlow<ExtractionStatus> = _status.asStateFlow()
 
     val nativeLibDir: File
@@ -94,9 +93,17 @@ class UbuntuBootstrap(private val context: Context) {
         return candidates.firstOrNull { it.exists() && it.length() > 500_000L }
     }
 
-    fun hasBundledRootfs(): Boolean = true // Always installable via zx-linux.tar download or local cache!
+    private val readyMarker: File = File(ubuntuRoot, ".zx_v83_ready")
 
-    fun readBundledVersion(): String = "ZX Linux v8.0 (Termux ARM64)"
+    fun hasBundledRootfs(): Boolean {
+        return try {
+            context.assets.open("ubuntu/termux-bootstrap-aarch64.bin").use { true }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun readBundledVersion(): String = "ZX Linux v8.3 (Bundled Termux ARM64)"
 
     fun isProotAvailable(): Boolean {
         return prootBinary.exists() && prootBinary.canExecute()
@@ -104,7 +111,7 @@ class UbuntuBootstrap(private val context: Context) {
 
     fun isExtracted(): Boolean {
         val hasBash = File(rootfsDir, "bin/bash").exists()
-        val hasPkg = File(rootfsDir, "bin/pkg").exists()
+        val hasPkg = File(rootfsDir, "bin/pkg").exists() || File(rootfsDir, "bin/apt").exists()
         return readyMarker.exists() && hasBash && hasPkg
     }
 
@@ -113,20 +120,18 @@ class UbuntuBootstrap(private val context: Context) {
         val version = readBundledVersion()
         val archLabel = if (Build.SUPPORTED_ABIS.any { it.contains("arm64") }) "ARM64 (aarch64)" else Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
 
-        // Clean legacy Ubuntu folder if upgrading from v6.x
         try {
             val legacyUbuntu = File(context.filesDir, "ubuntu")
             if (legacyUbuntu.exists()) legacyUbuntu.deleteRecursively()
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
 
         if (isExtracted()) {
             ensureRuntimeHelpers()
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = "ZX Linux Core Ready",
-                detailText = if (prootOk) "Termux ARM64 Native • Online" else "Files Ready",
+                statusText = "Termux ARM64 Ready (Offline)",
+                detailText = if (prootOk) "Bundled Bootstrap • PRoot Active" else "Files Ready",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
@@ -134,12 +139,11 @@ class UbuntuBootstrap(private val context: Context) {
             return
         }
 
-        val cached = findCachedArchive("zx-linux.tar")
         _status.value = ExtractionStatus(
             state = UbuntuState.NOT_EXTRACTED,
             progress = 0f,
-            statusText = if (cached != null) "Found cached zx-linux.tar! Tap to install offline" else "Download zx-linux.tar once to activate Termux",
-            detailText = "Ultra-light APK • Full Termux Linux • Cloudflared, Git, Python, GH",
+            statusText = "Ready to unpack bundled Termux ARM64 (Offline)",
+            detailText = "100% offline setup • No tar download required",
             rootfsVersion = version,
             arch = archLabel,
             prootAvailable = prootOk
@@ -167,115 +171,86 @@ class UbuntuBootstrap(private val context: Context) {
             projectsDir.mkdirs()
             prootTmpDir.mkdirs()
 
-            // 1. Check for cached zx-linux.tar first (survives reinstalls!)
-            var archiveFile = findCachedArchive("zx-linux.tar")
-            if (archiveFile == null) {
-                val targetDir = resolveWritablePackDir()
-                val dst = File(targetDir, "zx-linux.tar")
-                val tmp = File(targetDir, "zx-linux.tar.part")
+            // 1. Copy bundled Termux bootstrap directly from APK assets (100% OFFLINE!)
+            val stagedZip = File(context.cacheDir, "termux_bundled_boot.zip")
+            var extractedFromApk = false
+            if (hasBundledRootfs()) {
                 _status.value = ExtractionStatus(
                     state = UbuntuState.EXTRACTING,
-                    progress = 0.04f,
-                    statusText = "Downloading zx-linux.tar...",
-                    detailText = "Saving to ${targetDir.absolutePath}",
+                    progress = 0.08f,
+                    statusText = "Unpacking bundled Termux ARM64...",
+                    detailText = "100% Offline • Installing from APK",
                     rootfsVersion = version,
                     arch = archLabel,
                     prootAvailable = prootOk
                 )
-                val conn = (URL(ZX_LINUX_TAR_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 45000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "ZXLinux/8.0")
-                }
-                if (conn.responseCode !in 200..299) {
-                    throw IllegalStateException("HTTP ${conn.responseCode} downloading zx-linux.tar")
-                }
-                val total = conn.contentLengthLong
-                var dl = 0L
-                val buf = ByteArray(64 * 1024)
-                val startMs = System.currentTimeMillis()
-                conn.inputStream.use { inp ->
-                    FileOutputStream(tmp).use { out ->
-                        var r = inp.read(buf)
-                        while (r != -1) {
-                            out.write(buf, 0, r)
-                            dl += r
-                            val elapsed = ((System.currentTimeMillis() - startMs) / 1000.0).coerceAtLeast(0.2)
-                            val mbps = (dl / elapsed) / (1024.0 * 1024.0)
-                            val frac = if (total > 0) (dl.toFloat() / total.toFloat()) * 0.48f else 0.25f
-                            _status.value = _status.value.copy(
-                                progress = frac.coerceIn(0.04f, 0.48f),
-                                statusText = "Downloading zx-linux.tar (${fmtMb(dl)}${if (total > 0) " / ${fmtMb(total)}" else ""})",
-                                detailText = String.format(java.util.Locale.US, "%.1f MB/s • one-time download", mbps)
-                            )
-                            r = inp.read(buf)
-                        }
+                context.assets.open("ubuntu/termux-bootstrap-aarch64.bin").use { inp ->
+                    FileOutputStream(stagedZip).use { out ->
+                        inp.copyTo(out, 64 * 1024)
                     }
                 }
-                conn.disconnect()
-                if (dst.exists()) dst.delete()
-                tmp.renameTo(dst)
-                archiveFile = dst
+                extractTermuxBootstrapZip(stagedZip)
+                stagedZip.delete()
+                extractedFromApk = true
             }
 
-            // 2. Extract zx-linux.tar (contains bootstrap-aarch64.zip + debs + bin + install.sh)
-            val stageDir = File(context.cacheDir, "zx_linux_stage")
-            if (stageDir.exists()) stageDir.deleteRecursively()
-            stageDir.mkdirs()
-
-            _status.value = _status.value.copy(
-                progress = 0.54f,
-                statusText = "Unpacking zx-linux.tar...",
-                detailText = "Extracting Termux ARM64 core & tools"
-            )
-            extractTarXz(archiveFile, stageDir)
-
-            // 3. Extract bootstrap-aarch64.zip inside stageDir into termux/usr
-            val bootZip = File(stageDir, "bootstrap-aarch64.zip")
-            if (bootZip.exists()) {
-                extractTermuxBootstrapZip(bootZip)
-            } else if (!File(rootfsDir, "bin/bash").exists()) {
-                throw IllegalStateException("bootstrap-aarch64.zip missing inside zx-linux.tar")
-            }
-
-            // 4. Move core debs + bin + install.sh into termux/tmp so ZxPackManager / Termux can finish installing them
-            val packStage = File(rootfsDir, "tmp/zxpack_linux")
-            if (packStage.exists()) packStage.deleteRecursively()
-            packStage.mkdirs()
-            listOf("debs", "bin", "install.sh").forEach { item ->
-                val src = File(stageDir, item)
-                if (src.exists()) {
-                    src.copyRecursively(File(packStage, item), overwrite = true)
+            // 2. Fallback to cached or remote zx-linux.tar only if asset missing
+            if (!extractedFromApk) {
+                var archiveFile = findCachedArchive("zx-linux.tar")
+                if (archiveFile == null) {
+                    val targetDir = resolveWritablePackDir()
+                    val dst = File(targetDir, "zx-linux.tar")
+                    val tmp = File(targetDir, "zx-linux.tar.part")
+                    _status.value = ExtractionStatus(
+                        state = UbuntuState.EXTRACTING,
+                        progress = 0.08f,
+                        statusText = "Downloading Termux bootstrap...",
+                        detailText = "Saving to ${targetDir.absolutePath}",
+                        rootfsVersion = version,
+                        arch = archLabel,
+                        prootAvailable = prootOk
+                    )
+                    val conn = (URL(ZX_LINUX_TAR_URL).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 45000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "ZXLinux/8.3")
+                    }
+                    if (conn.responseCode !in 200..299) {
+                        throw IllegalStateException("HTTP ${conn.responseCode} downloading bootstrap")
+                    }
+                    conn.inputStream.use { inp ->
+                        FileOutputStream(tmp).use { out -> inp.copyTo(out, 64 * 1024) }
+                    }
+                    conn.disconnect()
+                    if (dst.exists()) dst.delete()
+                    tmp.renameTo(dst)
+                    archiveFile = dst
                 }
+                val stageDir = File(context.cacheDir, "zx_linux_stage")
+                if (stageDir.exists()) stageDir.deleteRecursively()
+                stageDir.mkdirs()
+                extractTarXz(archiveFile, stageDir)
+                val bootZip = File(stageDir, "bootstrap-aarch64.zip")
+                if (bootZip.exists()) extractTermuxBootstrapZip(bootZip)
+                stageDir.deleteRecursively()
             }
-            stageDir.deleteRecursively()
 
             ensureRuntimeHelpers()
-            readyMarker.writeText("zx-linux=8.0.0\ntermux=native-arm64\n")
+            readyMarker.writeText("zx-linux=8.3.0\ntermux=bundled-arm64\n")
 
-            // 5. Run install.sh via PRoot to install python, git, openssh, cloudflared, gh, jq, nano, zip, unzip, htop
-            _status.value = _status.value.copy(
-                progress = 0.92f,
-                statusText = "Installing Python, Git, Cloudflared & GH...",
-                detailText = "Setting up Termux packages"
-            )
-            runInstallScriptDirect(File(packStage, "install.sh"))
-            try { packStage.deleteRecursively() } catch (_: Exception) {}
-
-            ensureRuntimeHelpers()
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = "ZX Linux Core Ready!",
-                detailText = "Termux ARM64 + Linux tools installed",
+                statusText = "Termux ARM64 Ready!",
+                detailText = "Offline bundled bootstrap installed",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
             true
         } catch (e: Exception) {
-            ErrorLogManager.log("TermuxBootstrap", "zx-linux.tar setup failed", e.stackTraceToString())
+            ErrorLogManager.log("TermuxBootstrap", "Termux setup failed", e.stackTraceToString())
             _status.value = ExtractionStatus(
                 state = UbuntuState.ERROR,
                 progress = 0f,
@@ -474,13 +449,55 @@ class UbuntuBootstrap(private val context: Context) {
             File(binDir, "neofetch").apply { writeText(NEOFETCH_SCRIPT); makeExecutable(this) }
             File(binDir, "zx-info").apply { writeText(ZX_INFO_SCRIPT); makeExecutable(this) }
 
-            // Write clean Termux .bashrc
+            // Configure reliable DNS & official Termux apt mirror so `pkg`/`apt` never hang at 0% [Working]!
+            val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
+            val resolv = File(etcDir, "resolv.conf")
+            if (!resolv.exists() || resolv.length() < 8L) {
+                resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 8.8.4.4\n")
+            }
+            val aptDir = File(etcDir, "apt").apply { mkdirs() }
+            val sourcesList = File(aptDir, "sources.list")
+            if (!sourcesList.exists() || sourcesList.readText().isBlank()) {
+                sourcesList.writeText("deb https://packages.termux.dev/apt/termux-main stable main\n")
+            }
+
+            // Write clean Termux .bashrc (auto-sources ~/.zx_env for BOT_TOKEN & GH_TOKEN!)
             File(homeDir, ".bashrc").writeText(TERMUX_BASHRC)
             File(homeDir, ".bash_profile").writeText("[ -f \"\$HOME/.bashrc\" ] && source \"\$HOME/.bashrc\"\n")
 
             val storageLink = File(homeDir, "storage")
             if (!storageLink.exists() && !isSymlink(storageLink)) {
                 try { Os.symlink("/sdcard", storageLink.absolutePath) } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Syncs saved Settings secrets (`BOT_TOKEN`, `GH_TOKEN`) directly into:
+     *  - `~/.zx_env` (auto-loaded by Termux bash & ZxProotRuntime)
+     *  - `/home/zx/Projects/TelegramBot/.env` (auto-loaded by bot.py!)
+     */
+    fun syncEnvSecrets(botToken: String, ghToken: String) {
+        try {
+            homeDir.mkdirs()
+            val safeBot = botToken.trim().replace("\"", "\\\"")
+            val safeGh = ghToken.trim().replace("\"", "\\\"")
+            val lines = buildString {
+                if (safeBot.isNotEmpty()) {
+                    appendLine("export BOT_TOKEN=\"$safeBot\"")
+                    appendLine("export TELEGRAM_BOT_TOKEN=\"$safeBot\"")
+                }
+                if (safeGh.isNotEmpty()) {
+                    appendLine("export GH_TOKEN=\"$safeGh\"")
+                    appendLine("export GITHUB_TOKEN=\"$safeGh\"")
+                }
+            }
+            File(homeDir, ".zx_env").writeText(lines)
+
+            val botDir = File(projectsDir, "TelegramBot")
+            if (safeBot.isNotEmpty() && botDir.exists()) {
+                File(botDir, ".env").writeText("BOT_TOKEN=$safeBot\nTELEGRAM_BOT_TOKEN=$safeBot\n")
             }
         } catch (_: Exception) {
         }
@@ -639,6 +656,9 @@ class UbuntuBootstrap(private val context: Context) {
             export PATH="${'$'}PREFIX/bin:/system/bin"
             export TERM="xterm-256color"
             export LANG="en_US.UTF-8"
+            export SSL_CERT_FILE="${'$'}PREFIX/etc/tls/cert.pem"
+            export CURL_CA_BUNDLE="${'$'}PREFIX/etc/tls/cert.pem"
+            [ -f "${'$'}HOME/.zx_env" ] && source "${'$'}HOME/.zx_env"
             alias PKG='pkg'
             alias Pkg='pkg'
             alias APT='apt'

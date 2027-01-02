@@ -2,16 +2,17 @@
 set -euo pipefail
 
 # ==============================================================================
-# ZX Linux v8.0.0 — Ultra-Light APK Asset Prep (~15-20 MB APK Target!)
-# Packages ONLY the tiny Termux PRoot prefix-binder libs (~1 MB) into jniLibs.
-# The full Termux ARM64 bootstrap + Linux tools live in `zx-linux.tar`
-# (downloaded once on first launch & cached on storage so APK stays ~15-20 MB!).
+# ZX Linux v8.3.0 — Official Termux ARM64 Bootstrap BUNDLED Directly in APK!
+# Bundles:
+#   1. PRoot prefix-binder libs (libproot.so, libproot-loader.so, libtalloc.so, libandroid-shmem.so)
+#   2. Official Termux ARM64 `bootstrap-aarch64.zip` -> assets/ubuntu/termux-bootstrap-aarch64.bin
+# Zero tar download needed! Termux works 100% OFFLINE immediately on first launch.
 # ==============================================================================
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JNI_DIR="$ROOT_DIR/app/src/main/jniLibs/arm64-v8a"
 ASSET_DIR="$ROOT_DIR/app/src/main/assets/ubuntu"
-WORK_DIR="$(mktemp -d -t zx-lite-assets-XXXXXX)"
+WORK_DIR="$(mktemp -d -t zx-bundled-termux-XXXXXX)"
 
 cleanup() {
     rm -rf "$WORK_DIR"
@@ -19,11 +20,10 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$JNI_DIR" "$ASSET_DIR"
-# Ensure zero heavy rootfs tarballs remain inside APK assets!
-rm -f "$ASSET_DIR/termux-bootstrap-aarch64.bin" "$ASSET_DIR/ubuntu-rootfs-arm64.bin" "$ASSET_DIR"/*.tar* "$ASSET_DIR"/*.zip
+rm -f "$ASSET_DIR/ubuntu-rootfs-arm64.bin" "$ASSET_DIR"/*.tar* "$ASSET_DIR"/*.zip
 
-echo "==> Checking host tools (curl, dpkg-deb, patchelf)..."
-for tool in curl dpkg-deb; do
+echo "==> Checking host tools (curl, dpkg-deb, patchelf, python3)..."
+for tool in curl dpkg-deb python3; do
     command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: Missing $tool" >&2; exit 1; }
 done
 if ! command -v patchelf >/dev/null 2>&1; then
@@ -76,6 +76,28 @@ patchelf --print-needed "$JNI_DIR/libproot.so" | grep -q "libtalloc.so.2" && \
 patchelf --remove-rpath "$JNI_DIR/libproot.so" || true
 chmod 0755 "$JNI_DIR"/*.so
 
-echo "termux-remote-v8" > "$ASSET_DIR/bundle-mode.txt"
-echo "==> Done! Lightweight PRoot libs ready (no rootfs inside APK):"
-ls -lh "$JNI_DIR"
+echo "==> Downloading latest official Termux ARM64 bootstrap-aarch64.zip directly into APK assets..."
+GH_API="https://api.github.com/repos/termux/termux-packages/releases/latest"
+AUTH_HEADER=()
+if [[ -n "${GH_TOKEN:-}" ]]; then
+    AUTH_HEADER=(-H "Authorization: Bearer ${GH_TOKEN}")
+fi
+BOOT_URL="$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" "$GH_API" \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="bootstrap-aarch64.zip"))')"
+echo "    $BOOT_URL"
+curl -fsSL --retry 3 -L "$BOOT_URL" -o "$ASSET_DIR/termux-bootstrap-aarch64.bin"
+
+# Verify valid ZIP containing bin/bash and bin/pkg
+python3 - <<PY
+import zipfile
+path = "$ASSET_DIR/termux-bootstrap-aarch64.bin"
+with zipfile.ZipFile(path) as z:
+    names = set(z.namelist())
+    assert "bin/bash" in names, "bootstrap missing bin/bash!"
+    assert "bin/pkg" in names or "bin/apt" in names, "bootstrap missing pkg/apt!"
+    print(f"Verified Termux bootstrap ZIP: {len(names)} entries OK!")
+PY
+
+echo "termux-bundled-v8.3" > "$ASSET_DIR/bundle-mode.txt"
+echo "==> Done! Bundled Termux ARM64 bootstrap & PRoot libs ready inside APK:"
+ls -lh "$JNI_DIR" "$ASSET_DIR"

@@ -369,7 +369,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v8.2.0 • Owner: Raja-Dev • Terminal SDK", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v8.3.0 • Owner: Raja-Dev • Terminal SDK", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -524,7 +524,7 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v8.2.0\nOwner: Raja-Dev\n\n" +
+                    "ZX Linux v8.3.0\nOwner: Raja-Dev\n\n" +
                         "• Working Termux Terminal (Native selectable output, working CTRL, ^C, COPY, PASTE & multi-sessions)\n" +
                         "• Cosoc Hub: Video Player, Render Token Connector, Hosting & phpMyAdmin, Storage (B2 / Cloudinary / Supabase), Unified Server\n" +
                         "• Pure Terminal SDK published as .aar, .jar & .tar\n" +

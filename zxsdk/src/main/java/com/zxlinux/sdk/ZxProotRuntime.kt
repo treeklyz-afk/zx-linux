@@ -94,22 +94,37 @@ class ZxProotRuntime(
             if (sdcard.exists() && sdcard.isDirectory) {
                 cmd.addAll(listOf("-b", "/sdcard:/sdcard"))
             }
-            cmd.addAll(
-                listOf(
-                    "$TERMUX_PREFIX/bin/env", "-i",
-                    "PREFIX=$TERMUX_PREFIX",
-                    "HOME=$TERMUX_HOME",
-                    "SHELL=$TERMUX_PREFIX/bin/bash",
-                    "TERM=xterm-256color",
-                    "LANG=en_US.UTF-8",
-                    "TMPDIR=$TERMUX_PREFIX/tmp",
-                    "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib",
-                    "PATH=$TERMUX_PREFIX/bin:/system/bin",
-                    "DEBIAN_FRONTEND=noninteractive",
-                    "$TERMUX_PREFIX/bin/bash",
-                    "--norc", "-s"
-                )
+            val extraEnv = mutableListOf(
+                "$TERMUX_PREFIX/bin/env", "-i",
+                "PREFIX=$TERMUX_PREFIX",
+                "HOME=$TERMUX_HOME",
+                "SHELL=$TERMUX_PREFIX/bin/bash",
+                "TERM=xterm-256color",
+                "LANG=en_US.UTF-8",
+                "TMPDIR=$TERMUX_PREFIX/tmp",
+                "LD_LIBRARY_PATH=$TERMUX_PREFIX/lib",
+                "PATH=$TERMUX_PREFIX/bin:/system/bin",
+                "SSL_CERT_FILE=$TERMUX_PREFIX/etc/tls/cert.pem",
+                "CURL_CA_BUNDLE=$TERMUX_PREFIX/etc/tls/cert.pem",
+                "DEBIAN_FRONTEND=noninteractive"
             )
+            // Automatically inject saved secrets from ~/.zx_env (e.g. BOT_TOKEN, GH_TOKEN)
+            val envFile = File(homeDir, ".zx_env")
+            if (envFile.exists()) {
+                runCatching {
+                    envFile.forEachLine { line ->
+                        val cleaned = line.trim().removePrefix("export ").trim()
+                        val eq = cleaned.indexOf('=')
+                        if (eq > 0 && !cleaned.startsWith("#")) {
+                            val k = cleaned.substring(0, eq).trim()
+                            val v = cleaned.substring(eq + 1).trim().trim('"', '\'')
+                            if (k.isNotEmpty() && v.isNotEmpty()) extraEnv.add("$k=$v")
+                        }
+                    }
+                }
+            }
+            extraEnv.addAll(listOf("$TERMUX_PREFIX/bin/bash", "--norc", "-s"))
+            cmd.addAll(extraEnv)
             ProcessBuilder(cmd).apply {
                 directory(homeDir)
                 environment().apply {

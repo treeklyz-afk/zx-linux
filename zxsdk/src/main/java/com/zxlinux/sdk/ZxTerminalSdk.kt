@@ -13,7 +13,7 @@ import android.content.Context
  * - `ZxAnsiRenderer` — ANSI escape color renderer for native TextView.
  */
 object ZxTerminalSdk {
-    const val VERSION = "8.2.0"
+    const val VERSION = "8.3.0"
 
     @Volatile
     private var runtimeRef: ZxProotRuntime? = null

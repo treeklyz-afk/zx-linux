@@ -243,10 +243,22 @@ class ZxTerminalSession(
     }
 
     private fun motdText(): String {
-        val mode = if (runtime.isProotReady()) "Termux ARM64 Ready" else "Android Shell Ready"
+        val statusLine = if (runtime.isProotReady()) {
+            "\u001B[1;32mTermux ARM64\u001B[0m \u001B[90m(Bundled Offline Ready)\u001B[0m"
+        } else {
+            "\u001B[33mAndroid Shell\u001B[0m \u001B[90m(Termux bootstrap pending)\u001B[0m"
+        }
         return buildString {
-            append("\u001B[1;32mZX Terminal SDK\u001B[0m \u001B[90mv${ZxTerminalSdk.VERSION} ($mode)\u001B[0m\n")
-            append("Type any command below. Use \u001B[33mCTRL\u001B[0m, \u001B[33m^C\u001B[0m, \u001B[36mCOPY\u001B[0m, \u001B[36mPASTE\u001B[0m, or long-press text to select.\n")
+            append("Welcome to \u001B[1;37mTermux!\u001B[0m\n")
+            append(statusLine).append("\n\n")
+            append("Working with packages:\n\n")
+            append(" * Search:  \u001B[32mpkg search <query>\u001B[0m\n")
+            append(" * Install: \u001B[32mpkg install <package>\u001B[0m\n")
+            append(" * Upgrade: \u001B[32mpkg upgrade\u001B[0m\n\n")
+            append("ZX Helpers:\n\n")
+            append(" * Repair:  \u001B[33mzx-fix\u001B[0m\n")
+            append(" * Packs:   \u001B[36mzx-pack install media\u001B[0m\n")
+            append(" * Status:  \u001B[36mzx-info\u001B[0m\n\n")
         }
     }
 }

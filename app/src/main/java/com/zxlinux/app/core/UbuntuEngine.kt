@@ -105,7 +105,7 @@ class UbuntuEngine(
             cmd.addAll(listOf("-b", "/sdcard:/sdcard"))
         }
 
-        val envArgs = listOf(
+        val envArgs = mutableListOf(
             "$tPrefix/bin/env", "-i",
             "PREFIX=$tPrefix",
             "HOME=$tHome",
@@ -115,9 +115,21 @@ class UbuntuEngine(
             "TMPDIR=$tPrefix/tmp",
             "LD_LIBRARY_PATH=$tPrefix/lib",
             "PATH=$tPrefix/bin:/system/bin",
+            "SSL_CERT_FILE=$tPrefix/etc/tls/cert.pem",
+            "CURL_CA_BUNDLE=$tPrefix/etc/tls/cert.pem",
             "ZX_SDCARD=/sdcard/ZXLinux",
             "DEBIAN_FRONTEND=noninteractive"
         )
+        val botTok = prefs.telegramBotToken.value.trim()
+        if (botTok.isNotEmpty()) {
+            envArgs.add("BOT_TOKEN=$botTok")
+            envArgs.add("TELEGRAM_BOT_TOKEN=$botTok")
+        }
+        val ghTok = prefs.githubToken.value.trim()
+        if (ghTok.isNotEmpty()) {
+            envArgs.add("GH_TOKEN=$ghTok")
+            envArgs.add("GITHUB_TOKEN=$ghTok")
+        }
         cmd.addAll(envArgs)
 
         if (command != null) {

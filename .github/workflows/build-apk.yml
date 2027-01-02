@@ -1,4 +1,4 @@
-name: Build ZX Linux v8.2 (Fixed Terminal + Cosoc Hub + Pure Terminal SDK)
+name: Build ZX Linux v8.3 (Bundled Termux APK + Fixed UI/Gboard + BOT_TOKEN + SDK)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish GitHub Release with APK, packs, manifest & Pure Terminal SDK (.aar, .jar, .tar)"
+        description: "Publish GitHub Release with Bundled Termux APK, packs, manifest & Pure Terminal SDK (.aar, .jar, .tar)"
         required: false
         default: true
         type: boolean
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v8.2.0 APK + Packs + Pure Terminal SDK (.aar/.jar/.tar)
+    name: Build v8.3.0 Bundled Termux APK + Packs + Terminal SDK
     runs-on: ubuntu-latest
 
     steps:
@@ -39,55 +39,54 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils
 
-      - name: Prepare lightweight PRoot binder libs (NO rootfs inside APK!)
+      - name: Bundle Official Termux ARM64 Bootstrap & PRoot libs inside APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           chmod +x scripts/prepare-assets.sh scripts/build-zx-packs.sh
           bash scripts/prepare-assets.sh
 
-      - name: Build v8.2.0 APK & Pure Terminal SDK AAR
+      - name: Build v8.3.0 Bundled Termux APK & Pure Terminal SDK AAR
         run: gradle :zxsdk:assembleRelease :app:assembleDebug --stacktrace --no-daemon
 
       - name: Package Pure Terminal SDK artifacts (.aar, .jar, .tar)
         run: |
           mkdir -p dist sdk_bundle/sample
           AAR="zxsdk/build/outputs/aar/zxsdk-release.aar"
-          cp "$AAR" "dist/zx-terminal-sdk-8.2.0.aar"
-          unzip -p "$AAR" classes.jar > "dist/zx-terminal-sdk-8.2.0.jar"
-          cp "dist/zx-terminal-sdk-8.2.0.aar" sdk_bundle/
-          cp "dist/zx-terminal-sdk-8.2.0.jar" sdk_bundle/
+          cp "$AAR" "dist/zx-terminal-sdk-8.3.0.aar"
+          unzip -p "$AAR" classes.jar > "dist/zx-terminal-sdk-8.3.0.jar"
+          cp "dist/zx-terminal-sdk-8.3.0.aar" sdk_bundle/
+          cp "dist/zx-terminal-sdk-8.3.0.jar" sdk_bundle/
           cp zxsdk/README.md zxsdk/consumer-rules.pro sdk_bundle/
           cp zxsdk/sample/MainActivitySample.kt sdk_bundle/sample/
-          tar -cJf "dist/zx-terminal-sdk-8.2.0.tar" -C sdk_bundle .
+          tar -cJf "dist/zx-terminal-sdk-8.3.0.tar" -C sdk_bundle .
           rm -rf sdk_bundle
-          ls -lh dist/zx-terminal-sdk-8.2.0.*
+          ls -lh dist/zx-terminal-sdk-8.3.0.*
 
-      - name: Build zx-linux.tar, zx-media.tar & manifest.json
+      - name: Build optional add-on packs (zx-linux.tar, zx-media.tar & manifest.json)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
           bash scripts/build-zx-packs.sh dist
 
-      - name: Inspect & verify APK, packs, manifest.json & Terminal SDK (.aar/.jar/.tar)
+      - name: Inspect & verify Bundled APK, packs, manifest.json & Terminal SDK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v8.2.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v8.3.0.apk"
           ls -lh dist/
           python3 - <<'PY'
           import json, os, tarfile, zipfile
 
-          apk_sz = os.path.getsize("dist/ZX-Linux-ARM64-v8.2.0.apk")
+          apk_sz = os.path.getsize("dist/ZX-Linux-ARM64-v8.3.0.apk")
           print(f"APK size: {apk_sz} bytes ({apk_sz / (1024*1024):.2f} MB)")
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v8.2.0.apk") as z:
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v8.3.0.apk") as z:
               names = set(z.namelist())
-              assert "assets/ubuntu/termux-bootstrap-aarch64.bin" not in names
-              assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names
-              assert "lib/arm64-v8a/libproot.so" in names
-              print("APK clean & lightweight OK!")
+              assert "assets/ubuntu/termux-bootstrap-aarch64.bin" in names, "Bundled Termux bootstrap MUST be inside APK!"
+              assert "lib/arm64-v8a/libproot.so" in names, "Missing libproot.so!"
+              print("APK bundled Termux ARM64 bootstrap VERIFIED OK!")
 
-          for f, kind in [("zx-terminal-sdk-8.2.0.aar", "zip"), ("zx-terminal-sdk-8.2.0.jar", "zip"), ("zx-terminal-sdk-8.2.0.tar", "tar")]:
+          for f, kind in [("zx-terminal-sdk-8.3.0.aar", "zip"), ("zx-terminal-sdk-8.3.0.jar", "zip"), ("zx-terminal-sdk-8.3.0.tar", "tar")]:
               path = f"dist/{f}"
               assert os.path.exists(path) and os.path.getsize(path) > 1000
               if kind == "zip":
@@ -96,8 +95,8 @@ jobs:
               else:
                   with tarfile.open(path, "r:xz") as t:
                       names = t.getnames()
-                      assert any("zx-terminal-sdk-8.2.0.aar" in n for n in names)
-                      assert any("zx-terminal-sdk-8.2.0.jar" in n for n in names)
+                      assert any("zx-terminal-sdk-8.3.0.aar" in n for n in names)
+                      assert any("zx-terminal-sdk-8.3.0.jar" in n for n in names)
               print(f"SDK {f} OK! size={os.path.getsize(path)} bytes")
 
           for pack in ("zx-linux.tar", "zx-media.tar"):
@@ -111,50 +110,50 @@ jobs:
                   print(f"{pack} OK! size={os.path.getsize(path)/(1024*1024):.1f}MB debs={debs}")
 
           mj = json.loads(open("dist/manifest.json").read())
-          assert mj["version"] == "8.2.0" and len(mj["packs"]) == 2
+          assert mj["version"] == "8.3.0" and len(mj["packs"]) == 2
           print(f"manifest.json OK! version={mj['version']} packs={[p['id'] for p in mj['packs']]}")
           PY
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v8.2.0-Bundle
+          name: ZX-Linux-v8.3.0-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v8.2.0.apk
+            dist/ZX-Linux-ARM64-v8.3.0.apk
             dist/zx-linux.tar
             dist/zx-media.tar
             dist/manifest.json
-            dist/zx-terminal-sdk-8.2.0.aar
-            dist/zx-terminal-sdk-8.2.0.jar
-            dist/zx-terminal-sdk-8.2.0.tar
+            dist/zx-terminal-sdk-8.3.0.aar
+            dist/zx-terminal-sdk-8.3.0.jar
+            dist/zx-terminal-sdk-8.3.0.tar
           retention-days: 30
 
       - name: Publish GitHub Release (latest)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v8.2.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v8.2.0 — Owner: Raja-Dev (Fixed Terminal + Cosoc Hub + Terminal SDK)"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v8.3.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v8.3.0 — Bundled Termux ARM64 Offline + Fixed UI/Gboard + BOT_TOKEN"
           make_latest: "true"
           body: |
-            ## ZX Linux v8.2.0 — Owner: Raja-Dev
+            ## ZX Linux v8.3.0 — Owner: Raja-Dev
 
-            ### Highlights
-            - **Fixed Termux Terminal (100% Working!):** Replaced Compose `SelectionContainer`/`LazyColumn` with our native selectable `ZxTerminalView` widget — typing works immediately, pinned `~ $` input + `↵` button, sticky **`CTRL`**, real **`^C`** process interrupt, **`COPY`**, **`PASTE`**, **`CLR`**, **`ESC`**, **`TAB`**, **`↑`/`↓`**, **`PGUP`/`PGDN`**, and multi-session manager!
-            - **Clean Home Screen:** Big **Termux Terminal** card + **Cosoc** all-in-one card + **About (Owner: Raja-Dev)** card!
-            - **Cosoc Hub:** Contains **Video Player**, **Render Token Connector**, **Host & phpMyAdmin (MySQL DB details)**, **Cloud Storage (B2 / Cloudinary / Supabase / R2)**, and **Unified Server Builder**!
-            - **Hidden Cloud Backend Sync:** Maintenance Mode & Update Patch config sync silently from edge KV with zero backend URLs displayed in the UI!
+            ### What's Fixed & Upgraded
+            - **Termux ARM64 Bundled Directly Inside APK (100% Offline!):** Official `bootstrap-aarch64.zip` is now packed directly inside `ZX-Linux-ARM64-v8.3.0.apk` — Termux opens & works instantly without downloading any `.tar`!
+            - **Official Termux UI + Gboard Typing + Zero Key Wrapping:** Replaced wrapped buttons (`COP/Y`, `PAS/TE`, `CTR/L`) with 2 crisp 7-key single-line Termux rows (`ESC TAB CTRL ALT ^C ↓ ↑` | `≡ / − | CLR COPY PASTE`), pure `#000000` input bar for smooth Gboard typing, and official Termux welcome banner!
+            - **Fixed `ERROR: BOT_TOKEN is empty!`:** Token now auto-saves on edit in **Settings → Telegram Bot Polling**, syncs to `~/.zx_env` + `/home/zx/Projects/TelegramBot/.env`, is auto-injected into Termux/PRoot & Project Run, and `bot.py` auto-loads `.env` + `~/.zx_env`!
+            - **Fixed `pkg` / `apt` hanging at `0% [Working]`:** Auto-writes `resolv.conf` (`8.8.8.8`, `1.1.1.1`), official Termux `sources.list`, binds Termux cache dir, and exports `SSL_CERT_FILE` / `CURL_CA_BUNDLE`.
 
             ### Pure Termux Terminal SDK (`.aar`, `.jar`, `.tar`)
-            - **`zx-terminal-sdk-8.2.0.aar`** — Drop-in Android Terminal View + PRoot engine (zero Compose dependency!)
-            - **`zx-terminal-sdk-8.2.0.jar`** — Standalone classes JAR
-            - **`zx-terminal-sdk-8.2.0.tar`** — Full SDK bundle (`.aar`, `.jar`, `README.md`, `consumer-rules.pro`, sample)
+            - **`zx-terminal-sdk-8.3.0.aar`** — Drop-in Android Termux Terminal View + PRoot engine
+            - **`zx-terminal-sdk-8.3.0.jar`** — Standalone classes JAR
+            - **`zx-terminal-sdk-8.3.0.tar`** — Full SDK bundle
           files: |
-            dist/ZX-Linux-ARM64-v8.2.0.apk
+            dist/ZX-Linux-ARM64-v8.3.0.apk
             dist/zx-linux.tar
             dist/zx-media.tar
             dist/manifest.json
-            dist/zx-terminal-sdk-8.2.0.aar
-            dist/zx-terminal-sdk-8.2.0.jar
-            dist/zx-terminal-sdk-8.2.0.tar
+            dist/zx-terminal-sdk-8.3.0.aar
+            dist/zx-terminal-sdk-8.3.0.jar
+            dist/zx-terminal-sdk-8.3.0.tar
           generate_release_notes: false

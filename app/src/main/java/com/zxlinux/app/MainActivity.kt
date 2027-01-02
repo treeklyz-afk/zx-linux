@@ -333,7 +333,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v8.2.0 • Owner: Raja-Dev", fontSize = 11.sp, color = ZXColors.Green)
+                    Text("v8.3.0 • Owner: Raja-Dev", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -567,8 +567,11 @@ private fun ZXLinuxRoot(
                                         if (proj.runCmd.contains("http.server") || proj.runCmd.contains("node ") || proj.runCmd.contains("bot.py")) {
                                             ZXLinuxService.start(app)
                                         }
+                                        app.bootstrap.syncEnvSecrets(app.prefs.telegramBotToken.value, app.prefs.githubToken.value)
+                                        val tok = app.prefs.telegramBotToken.value.trim().replace("\"", "")
+                                        val envPfx = if (tok.isNotBlank() && proj.runCmd.contains("bot.py")) "BOT_TOKEN=\"$tok\" TELEGRAM_BOT_TOKEN=\"$tok\" " else ""
                                         activeSubScreen = SubScreen.TERMINAL
-                                        app.termuxSessionManager.sendCommand("cd \"/home/zx/Projects/${proj.name}\" && ${proj.runCmd}")
+                                        app.termuxSessionManager.sendCommand("cd \"/home/zx/Projects/${proj.name}\" && ${envPfx}${proj.runCmd}")
                                     },
                                     onBrowseProject = { path ->
                                         filesInitialPath = path
@@ -611,7 +614,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v8.2.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v8.3.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Owner: Raja-Dev\n\n" +

@@ -104,6 +104,7 @@ class BotAndTunnelManager(
         botStopRequested = false
         prefs.setTelegramBotScript(scriptPath)
         if (token.isNotBlank()) prefs.setTelegramBotToken(token)
+        engine.bootstrap.syncEnvSecrets(prefs.telegramBotToken.value, prefs.githubToken.value)
 
         if (!engine.canExecuteProot()) {
             val msg = "ZX Linux ARM64 PRoot is not ready yet."

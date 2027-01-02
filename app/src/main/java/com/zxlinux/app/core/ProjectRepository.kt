@@ -248,7 +248,27 @@ class ProjectRepository(private val bootstrap: UbuntuBootstrap) {
                         import time
                         import urllib.request
 
-                        TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN") or ""
+                        def _load_env_file(path):
+                            try:
+                                if os.path.isfile(path):
+                                    with open(path, "r", encoding="utf-8") as f:
+                                        for raw in f:
+                                            line = raw.strip()
+                                            if not line or line.startswith("#") or "=" not in line:
+                                                continue
+                                            if line.startswith("export "):
+                                                line = line[7:].strip()
+                                            k, v = line.split("=", 1)
+                                            k = k.strip()
+                                            v = v.strip().strip('"').strip("'")
+                                            if k and k not in os.environ and v:
+                                                os.environ[k] = v
+                            except Exception:
+                                pass
+
+                        _load_env_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+                        _load_env_file(os.path.expanduser("~/.zx_env"))
+                        TOKEN = (os.environ.get("BOT_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
 
                         def tg_api(method, payload=None):
                             url = f"https://api.telegram.org/bot{TOKEN}/{method}"
@@ -259,7 +279,9 @@ class ProjectRepository(private val bootstrap: UbuntuBootstrap) {
 
                         def main():
                             if not TOKEN:
-                                print("ERROR: BOT_TOKEN is empty! Set your token in ZX Linux -> Settings -> Telegram Bot Polling.")
+                                print("ERROR: BOT_TOKEN is empty!")
+                                print("Fix: Save your token in ZX Linux -> Settings -> Telegram Bot Polling, OR run:")
+                                print('  echo "BOT_TOKEN=YOUR_TOKEN" > .env && python3 bot.py')
                                 time.sleep(2)
                                 return
                             print("Starting Telegram polling on ZX Linux (" + platform.machine() + ")...")

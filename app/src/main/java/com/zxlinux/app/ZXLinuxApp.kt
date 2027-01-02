@@ -70,6 +70,7 @@ class ZXLinuxApp : Application() {
         termuxSessionManager = TermuxSessionManager(engine)
         cloudHubManager = CloudHubManager(this)
         bootstrap.checkState()
+        bootstrap.syncEnvSecrets(prefs.telegramBotToken.value, prefs.githubToken.value)
         zxPackManager.refreshInstalledState()
     }
 }

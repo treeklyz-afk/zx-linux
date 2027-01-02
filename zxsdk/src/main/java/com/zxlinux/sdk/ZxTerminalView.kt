@@ -106,12 +106,12 @@ class ZxTerminalView @JvmOverloads constructor(
         // Subtle divider above input line
         addView(divider(1))
 
-        // 2. ALWAYS-VISIBLE Pinned Command Input Row (`~ $ <EditText>`)
+        // 2. Clean Authentic Termux Input Line (seamless pure black + full Gboard typing!)
         val inputRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#0A0A0A"))
-            setPadding(dp(10), dp(6), dp(8), dp(6))
+            setBackgroundColor(termuxBlack)
+            setPadding(dp(10), dp(4), dp(8), dp(4))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
 
@@ -126,21 +126,21 @@ class ZxTerminalView @JvmOverloads constructor(
         inputField = EditText(context).apply {
             background = null
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#666666"))
-            hint = "type command (e.g. ls, pkg update)..."
+            setHintTextColor(Color.parseColor("#555555"))
+            hint = ""
             typeface = Typeface.MONOSPACE
             setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setPadding(0, dp(4), dp(4), dp(4))
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(0, dp(5), dp(4), dp(5))
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
 
             setOnEditorActionListener { _, actionId, event ->
                 if (actionId == EditorInfo.IME_ACTION_SEND ||
                     actionId == EditorInfo.IME_ACTION_DONE ||
+                    actionId == EditorInfo.IME_ACTION_UNSPECIFIED ||
                     (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 ) {
                     submitInput()
@@ -175,22 +175,23 @@ class ZxTerminalView @JvmOverloads constructor(
         }
 
         sessionBadge = TextView(context).apply {
-            text = "[1]"
-            setTextColor(termuxGreen)
+            text = "[1/1]"
+            setTextColor(Color.parseColor("#666666"))
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setPadding(dp(5), dp(3), dp(5), dp(3))
             setOnClickListener { openSessionsMenu() }
         }
 
         val sendBtn = TextView(context).apply {
             text = "↵"
-            setTextColor(Color.BLACK)
+            setTextColor(termuxGreen)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(termuxGreen)
+                setColor(Color.parseColor("#141F14"))
+                setStroke(1, Color.parseColor("#2E5C2E"))
                 cornerRadius = dp(6).toFloat()
             }
             layoutParams = LayoutParams(dp(34), dp(28)).apply { marginStart = dp(4) }
@@ -202,6 +203,9 @@ class ZxTerminalView @JvmOverloads constructor(
         inputRow.addView(sessionBadge)
         inputRow.addView(sendBtn)
         addView(inputRow)
+
+        // Tap anywhere on output area to summon Gboard (long-press still selects/copies text!)
+        outputView.setOnClickListener { focusKeyboard() }
 
         // 3. ALWAYS-VISIBLE 2-Row Flat Termux Extra Keys Bar
         addView(divider(1))
@@ -298,30 +302,7 @@ class ZxTerminalView @JvmOverloads constructor(
         orientation = HORIZONTAL
         setBackgroundColor(termuxBlack)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(36))
-        addView(keyView("≡") {
-            val override = onOpenDrawerOverride
-            if (override != null) override() else openSessionsMenu()
-        })
         addView(keyView("ESC") { activeSession?.sendRawInput("\u001B") })
-        addView(keyView("COPY") { copyAllOutput() })
-        addView(keyView("PASTE") { pasteClipboard() })
-        addView(keyView("^C", Color.parseColor("#F59E0B")) { activeSession?.interrupt() })
-        addView(keyView("↑") {
-            val hist = activeSession?.getHistory().orEmpty()
-            if (hist.isNotEmpty()) {
-                historyIndex = (historyIndex + 1).coerceAtMost(hist.lastIndex)
-                inputField.setText(hist[historyIndex])
-                inputField.setSelection(inputField.text.length)
-            }
-        })
-        addView(keyView("PGUP") { scrollView.smoothScrollBy(0, -scrollView.height * 2 / 3) })
-        addView(keyView("CLR") { activeSession?.clear() })
-    }
-
-    private fun buildExtraKeyRow2(): LinearLayout = LinearLayout(context).apply {
-        orientation = HORIZONTAL
-        setBackgroundColor(termuxBlack)
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(36))
         addView(keyView("TAB") { activeSession?.sendRawInput("\t") })
         ctrlBtn = keyView("CTRL") {
             ctrlLatched = !ctrlLatched
@@ -335,8 +316,7 @@ class ZxTerminalView @JvmOverloads constructor(
             focusKeyboard()
         }
         addView(altBtn)
-        addView(keyView("/") { appendInput("/") })
-        addView(keyView("-") { appendInput("-") })
+        addView(keyView("^C", Color.parseColor("#F59E0B")) { activeSession?.interrupt() })
         addView(keyView("↓") {
             val hist = activeSession?.getHistory().orEmpty()
             if (historyIndex > 0) {
@@ -348,8 +328,30 @@ class ZxTerminalView @JvmOverloads constructor(
                 inputField.setText("")
             }
         })
-        addView(keyView("PGDN") { scrollView.smoothScrollBy(0, scrollView.height * 2 / 3) })
+        addView(keyView("↑") {
+            val hist = activeSession?.getHistory().orEmpty()
+            if (hist.isNotEmpty()) {
+                historyIndex = (historyIndex + 1).coerceAtMost(hist.lastIndex)
+                inputField.setText(hist[historyIndex])
+                inputField.setSelection(inputField.text.length)
+            }
+        })
+    }
+
+    private fun buildExtraKeyRow2(): LinearLayout = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        setBackgroundColor(termuxBlack)
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(36))
+        addView(keyView("≡") {
+            val override = onOpenDrawerOverride
+            if (override != null) override() else openSessionsMenu()
+        })
+        addView(keyView("/") { appendInput("/") })
+        addView(keyView("−") { appendInput("-") })
         addView(keyView("|") { appendInput("|") })
+        addView(keyView("CLR") { activeSession?.clear() })
+        addView(keyView("COPY", Color.parseColor("#67E8F9")) { copyAllOutput() })
+        addView(keyView("PASTE", Color.parseColor("#4ADE80")) { pasteClipboard() })
     }
 
     private fun keyView(label: String, tint: Int = Color.WHITE, onClick: () -> Unit): TextView {
@@ -357,9 +359,14 @@ class ZxTerminalView @JvmOverloads constructor(
             text = label
             setTextColor(tint)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 5) 9.5f else 11f)
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = null
+            includeFontPadding = false
             gravity = Gravity.CENTER
             setBackgroundColor(termuxBlack)
+            setPadding(0, 0, 0, 0)
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
             setOnClickListener { onClick() }
         }

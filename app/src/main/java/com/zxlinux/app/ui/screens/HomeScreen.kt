@@ -125,7 +125,7 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("ZX Linux", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "v8.2",
+                        "v8.3",
                         color = Color(0xFF041016),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -263,7 +263,7 @@ fun HomeScreen(
                         Icon(Icons.Rounded.Verified, null, tint = ZXColors.Green, modifier = Modifier.size(14.dp))
                     }
                     Text(
-                        "Owner: Raja-Dev • v8.2.0",
+                        "Owner: Raja-Dev • v8.3.0",
                         color = ZXColors.PrimaryLight,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold

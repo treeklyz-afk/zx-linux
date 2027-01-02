@@ -226,10 +226,14 @@ fun DeployHubScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = botTokenInput,
-                        onValueChange = { botTokenInput = it },
+                        onValueChange = {
+                            botTokenInput = it
+                            prefs.setTelegramBotToken(it)
+                            (context.applicationContext as? com.zxlinux.app.ZXLinuxApp)?.bootstrap?.syncEnvSecrets(it, prefs.githubToken.value)
+                        },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        label = { Text("BOT_TOKEN", color = ZXColors.TextSecondary) },
+                        label = { Text("BOT_TOKEN (auto-saved)", color = ZXColors.TextSecondary) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = ZXColors.Primary,
                             unfocusedBorderColor = ZXColors.CardBorder,
