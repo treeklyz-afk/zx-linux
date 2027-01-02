@@ -18,7 +18,8 @@ enum class SubScreen {
     PACK_HUB,
     DEPLOY_HUB,
     ZX_STUDIO,
-    AIRGORAH
+    AIRGORAH,
+    VIDEO_DOWNLOAD
 }
 
 enum class UbuntuState {

@@ -307,7 +307,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v6.4.0 • Airgorah WiFi Audit, ZX Studio & VS Code", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v6.5.0 • Airgorah WiFi Connect, Floating Video DL & VS Code", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -462,7 +462,7 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v6.4.0\nPure Dark • Airgorah, ZX Studio & Termux++ Edition\n\n" +
+                    "ZX Linux v6.5.0\nPure Dark • Airgorah WiFi Connect, Floating Video DL & Termux++\n\n" +
                         "Embedded ZX Linux ARM64 Core with Android-safe PRoot, safe dependency guard (uninstall inside File Manager → PKGs), Termux++ terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`), Mobile Dark Real VS Code, hot-updateable zx1.tar Pack Hub, dedicated Deploy Hub, GitHub Connector, and copyable Error Logs.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )

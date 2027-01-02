@@ -10,6 +10,7 @@ import com.zxlinux.app.core.ProjectRepository
 import com.zxlinux.app.core.StorageAnalyzer
 import com.zxlinux.app.core.UbuntuBootstrap
 import com.zxlinux.app.core.UbuntuEngine
+import com.zxlinux.app.core.VideoDownloaderManager
 import com.zxlinux.app.core.ZxPackManager
 
 class ZXLinuxApp : Application() {
@@ -31,6 +32,8 @@ class ZXLinuxApp : Application() {
         private set
     lateinit var botTunnelManager: BotAndTunnelManager
         private set
+    lateinit var videoDownloaderManager: VideoDownloaderManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -44,6 +47,7 @@ class ZXLinuxApp : Application() {
         zxPackManager = ZxPackManager(this, engine, prefs)
         githubConnector = GitHubConnector(engine, prefs)
         botTunnelManager = BotAndTunnelManager(this, engine, prefs)
+        videoDownloaderManager = VideoDownloaderManager(this, engine)
         bootstrap.checkState()
         zxPackManager.refreshInstalledState()
     }

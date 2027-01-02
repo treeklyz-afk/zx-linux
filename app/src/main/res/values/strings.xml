@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">ZX Linux</string>
     <string name="app_tagline">Cloud • Code • Create</string>
+    <string name="share_video_label">ZX Video Downloader</string>
+    <string name="video_accessibility_desc">Detects when you open YouTube, Instagram, TikTok, or browsers so ZX Linux can display the floating video download button. Never reads screen content or passwords.</string>
 </resources>

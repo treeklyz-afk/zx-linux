@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -360,8 +361,8 @@ fun DesktopScreen(
                                 DesktopShortcutIcon("VS Code", Icons.Rounded.Code, ZXColors.Blue) {
                                     onNavigateSub(SubScreen.REAL_VSCODE)
                                 }
-                                DesktopShortcutIcon("ZX Studio", Icons.Rounded.RocketLaunch, Color(0xFF8B5CF6)) {
-                                    onNavigateSub(SubScreen.ZX_STUDIO)
+                                DesktopShortcutIcon("Video DL", Icons.Rounded.Download, ZXColors.Primary) {
+                                    onNavigateSub(SubScreen.VIDEO_DOWNLOAD)
                                 }
                                 DesktopShortcutIcon("Airgorah", Icons.Rounded.Radar, Color(0xFF06B6D4)) {
                                     onNavigateSub(SubScreen.AIRGORAH)

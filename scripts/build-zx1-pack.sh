@@ -379,7 +379,7 @@ echo "Unpacked zx1.tar payload size: ${UNPACKED_MB} MB"
 cat > "$STAGE/manifest.json" <<EOF
 {
   "pack": "zx1",
-  "version": "6.4.0",
+  "version": "6.5.0",
   "arch": "arm64",
   "ubuntu": "24.04",
   "unpacked_mb": ${UNPACKED_MB},
@@ -388,16 +388,23 @@ cat > "$STAGE/manifest.json" <<EOF
     {
       "id": "airgorah",
       "name": "Airgorah WiFi Audit (v0.9.0)",
-      "description": "Native live WiFi scanner, security report & stripped airgorah-agent ARM64",
+      "description": "Native WiFi scanner, Connect & security report + airgorah-agent ARM64",
       "command": "zx-airgorah status",
       "category": "Security"
     },
     {
+      "id": "video",
+      "name": "Floating Video Downloader",
+      "description": "yt-dlp + ffmpeg + aria2c — YouTube, IG, Reels → /sdcard/Download/ZXVideos",
+      "command": "yt-dlp --version && ffmpeg -version | head -n 1 && command -v aria2c",
+      "category": "Media"
+    },
+    {
       "id": "studio",
-      "name": "ZX Studio (3D Cartoon Video)",
-      "description": "Mobile localhost GUI: HyperFrames, FFmpeg, Whisper & Blender workflow",
-      "command": "zx-studio 8550",
-      "category": "Studio"
+      "name": "Media & Python Deps (Pillow/Workflow)",
+      "description": "Background CLI dependencies kept ready (no 3D UI clutter)",
+      "command": "python3 -c 'import PIL; print(\"Pillow OK\")' && command -v zx-workflow ffmpeg",
+      "category": "Deps"
     },
     {
       "id": "vscode",
@@ -405,13 +412,6 @@ cat > "$STAGE/manifest.json" <<EOF
       "description": "OLED dark code-server tuned for phones with quick shortcut bar",
       "command": "zx-vscode 8443 /home/zx",
       "category": "IDE"
-    },
-    {
-      "id": "video",
-      "name": "Video Downloader (yt-dlp + ffmpeg)",
-      "description": "YouTube, IG, TikTok, MP3/MP4 + aria2c multi-thread downloads",
-      "command": "yt-dlp --version && ffmpeg -version | head -n 1 && command -v aria2c",
-      "category": "Media"
     },
     {
       "id": "hyperframes",

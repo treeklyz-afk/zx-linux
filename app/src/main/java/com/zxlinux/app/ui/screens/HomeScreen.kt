@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Terminal
@@ -323,12 +323,12 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // ZX Studio — 3D Cartoon Video Studio Banner Card (always accessible offline!)
+        // Floating Video Downloader Banner Card (YouTube / Instagram / TikTok / Reels -> /sdcard/Download/ZXVideos)
         ZXCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = Color(0xFF8B5CF6).copy(alpha = 0.72f),
-            backgroundColor = Color(0xFF130D24),
-            onClick = { onNavigateSub(SubScreen.ZX_STUDIO) },
+            borderColor = ZXColors.Primary.copy(alpha = 0.72f),
+            backgroundColor = Color(0xFF1A0B08),
+            onClick = { onNavigateSub(SubScreen.VIDEO_DOWNLOAD) },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
@@ -341,18 +341,18 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(11.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF8B5CF6), ZXColors.Primary)
+                                listOf(ZXColors.Red, ZXColors.Primary)
                             )
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.MovieCreation, "ZX Studio", tint = Color.White, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Rounded.Download, "Video Downloader", tint = Color.White, modifier = Modifier.size(21.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ZX Studio • 3D Video", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Video Downloader • Floating", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "Blender • HyperFrames • FFmpeg • Whisper • Localhost GUI",
-                        color = Color(0xFFC4B5FD),
+                        "YT • IG • Reels • Floating Icon • Format Picker → SDCard",
+                        color = Color(0xFFFDBA74),
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -365,7 +365,7 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF8B5CF6))
+                        .background(ZXColors.Primary)
                         .padding(horizontal = 9.dp, vertical = 5.dp)
                 )
             }

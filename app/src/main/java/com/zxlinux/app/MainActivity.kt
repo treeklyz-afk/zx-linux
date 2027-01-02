@@ -78,6 +78,7 @@ import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
 import com.zxlinux.app.ui.screens.AirgorahScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
+import com.zxlinux.app.ui.screens.VideoDownloadScreen
 import com.zxlinux.app.ui.screens.ZXStudioScreen
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
@@ -208,7 +209,10 @@ private fun ZXLinuxRoot(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
-    var activeSubScreen by remember { mutableStateOf(SubScreen.NONE) }
+    var activeSubScreen by remember {
+        val target = (context as? android.app.Activity)?.intent?.getStringExtra("open_sub_screen")
+        mutableStateOf(if (target == "VIDEO_DOWNLOAD") SubScreen.VIDEO_DOWNLOAD else SubScreen.NONE)
+    }
     var filesInitialPath by remember { mutableStateOf("/home/zx") }
     var editorFilePath by remember { mutableStateOf("/home/zx/Projects/PyScript/main.py") }
     var skipExtractionOverlay by remember { mutableStateOf(false) }
@@ -282,7 +286,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v6.4.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v6.5.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -398,8 +402,13 @@ private fun ZXLinuxRoot(
                             onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                             onSwitchToBuiltInEditor = { activeSubScreen = SubScreen.CODE_EDITOR }
                         )
-                        SubScreen.ZX_STUDIO -> ZXStudioScreen(
-                            engine = app.engine,
+                        SubScreen.VIDEO_DOWNLOAD -> VideoDownloadScreen(
+                            videoDownloaderManager = app.videoDownloaderManager,
+                            onBack = { activeSubScreen = SubScreen.NONE },
+                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
+                        )
+                        SubScreen.ZX_STUDIO -> VideoDownloadScreen(
+                            videoDownloaderManager = app.videoDownloaderManager,
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
                         )
@@ -415,7 +424,7 @@ private fun ZXLinuxRoot(
                             onRunModuleCommand = { mod ->
                                 when (mod.id) {
                                     "vscode" -> activeSubScreen = SubScreen.REAL_VSCODE
-                                    "studio" -> activeSubScreen = SubScreen.ZX_STUDIO
+                                    "video" -> activeSubScreen = SubScreen.VIDEO_DOWNLOAD
                                     "airgorah" -> activeSubScreen = SubScreen.AIRGORAH
                                     else -> {
                                         activeSubScreen = SubScreen.TERMINAL
@@ -528,7 +537,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v6.4.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v6.5.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +
