@@ -3,6 +3,7 @@ package com.zxlinux.app
 import android.app.Application
 import com.zxlinux.app.core.AppPreferences
 import com.zxlinux.app.core.BotAndTunnelManager
+import com.zxlinux.app.core.CloudHubManager
 import com.zxlinux.app.core.ErrorLogManager
 import com.zxlinux.app.core.FileRepository
 import com.zxlinux.app.core.GitHubConnector
