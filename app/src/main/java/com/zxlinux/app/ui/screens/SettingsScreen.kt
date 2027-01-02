@@ -522,8 +522,6 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { showResetConfirm = false }) { Text("Cancel", color = ZXColors.TextSecondary) } }
         )
     }
-}
-
 
     if (showGitHubDialog) {
         AlertDialog(
@@ -586,6 +584,7 @@ fun SettingsScreen(
             }
         )
     }
+}
 
 @Composable
 private fun SectionLabel(text: String) {
