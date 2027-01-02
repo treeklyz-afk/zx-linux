@@ -7,6 +7,7 @@ import com.zxlinux.app.core.ErrorLogManager
 import com.zxlinux.app.core.FileRepository
 import com.zxlinux.app.core.GitHubConnector
 import com.zxlinux.app.core.ProjectRepository
+import com.zxlinux.app.core.RemoteConfigManager
 import com.zxlinux.app.core.StorageAnalyzer
 import com.zxlinux.app.core.UbuntuBootstrap
 import com.zxlinux.app.core.UbuntuEngine
@@ -34,6 +35,8 @@ class ZXLinuxApp : Application() {
         private set
     lateinit var videoDownloaderManager: VideoDownloaderManager
         private set
+    lateinit var remoteConfigManager: RemoteConfigManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -48,6 +51,7 @@ class ZXLinuxApp : Application() {
         githubConnector = GitHubConnector(engine, prefs)
         botTunnelManager = BotAndTunnelManager(this, engine, prefs)
         videoDownloaderManager = VideoDownloaderManager(this, engine)
+        remoteConfigManager = RemoteConfigManager(this)
         bootstrap.checkState()
         zxPackManager.refreshInstalledState()
     }

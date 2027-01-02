@@ -1,10 +1,8 @@
 package com.zxlinux.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,10 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,64 +26,45 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zxlinux.app.R
 import com.zxlinux.app.core.ExtractionStatus
 import com.zxlinux.app.core.SubScreen
 import com.zxlinux.app.core.ToolItem
 import com.zxlinux.app.core.UbuntuState
 import com.zxlinux.app.core.ZXLinuxService
 import com.zxlinux.app.core.ZxPackManager
-import com.zxlinux.app.ui.components.AnimatedGlowAura
-import com.zxlinux.app.ui.components.BrandToolIcon
-import com.zxlinux.app.ui.components.PulsingBeaconDot
-import com.zxlinux.app.ui.components.UbuntuCircleBadge
 import com.zxlinux.app.ui.components.ZXCard
-import com.zxlinux.app.ui.components.ZXStatusPill
 import com.zxlinux.app.ui.components.bounceClickable
 import com.zxlinux.app.ui.theme.ZXColors
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -99,659 +78,509 @@ fun HomeScreen(
     onOpenPackHub: () -> Unit,
     onOpenDeployHub: () -> Unit,
     onOpenCodeEditor: () -> Unit,
-    onQuickToolClick: (ToolItem) -> Unit
+    onQuickToolClick: (ToolItem) -> Unit,
+    announcementText: String = "",
+    announcementUrl: String = "",
+    showVideoDownloader: Boolean = true,
+    showAirgorah: Boolean = true,
+    showCodeEditor: Boolean = true,
+    showMediaPack: Boolean = true,
+    showDeployPack: Boolean = true
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val serviceRunning by ZXLinuxService.isRunning.collectAsState()
-    val uptimeLabel by ZXLinuxService.uptimeLabel.collectAsState()
-    val activePorts by ZXLinuxService.activePorts.collectAsState()
     val packStatus by zxPackManager.status.collectAsState()
 
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
-
-    // 2×2 Quick Tools grid (VS Code Editor, Python 3, Cloudflared, Git)
-    val gridIds = listOf("vscode", "python3", "cloudflared", "git")
-    val gridTools = gridIds.mapNotNull { id -> tools.firstOrNull { it.id == id } }
+    val mediaInstalled = zxPackManager.isPackInstalled("media")
+    val deployInstalled = zxPackManager.isPackInstalled("deploy")
+    val mediaCached = zxPackManager.isPackCachedOnSd("media")
+    val deployCached = zxPackManager.isPackCachedOnSd("deploy")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1A0906), ZXColors.Background, ZXColors.Background)
-                )
-            )
+            .background(ZXColors.Background)
             .verticalScroll(scroll)
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Top Bar
+        // Top Header — Drawer opens strictly on Menu tap (gestures disabled!)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(onClick = onOpenDrawer, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Menu, "File Manager Menu", tint = ZXColors.TextPrimary, modifier = Modifier.size(24.dp))
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                Text("Code • Tunnel • Automate", fontSize = 10.sp, color = ZXColors.PrimaryLight, letterSpacing = 0.6.sp)
-            }
-
-            IconButton(onClick = onOpenProInfo, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.WorkspacePremium, "Edition", tint = ZXColors.Primary, modifier = Modifier.size(24.dp))
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Hero Banner
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn() + slideInVertically { -it / 4 }
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(166.dp)
-                        .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(
-                            1.dp,
-                            Brush.horizontalGradient(
-                                listOf(ZXColors.Red.copy(alpha = 0.55f), ZXColors.Primary, ZXColors.Amber.copy(alpha = 0.55f))
-                            ),
-                            RoundedCornerShape(20.dp)
-                        )
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.hero_zx_linux),
-                        contentDescription = "ZX Linux",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    AnimatedGlowAura(colors = listOf(ZXColors.Primary, ZXColors.Red, ZXColors.Amber))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA050507))))
-                    )
-                }
-
-                val isReady = status.state == UbuntuState.READY && status.prootAvailable
-                ZXStatusPill(
-                    text = if (isReady) "Connected to ZX Linux" else status.statusText.replace("Ubuntu", "ZX Linux", ignoreCase = true),
-                    isOnline = isReady,
-                    modifier = Modifier.offset(y = (-2).dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // ZX Linux ARM64 Core Card
-        val isReady = status.state == UbuntuState.READY
-        ZXCard(
-            modifier = Modifier.fillMaxWidth(),
-            borderColor = if (isReady) ZXColors.CardBorderGlow.copy(alpha = 0.65f) else ZXColors.Amber.copy(alpha = 0.55f),
-            onClick = {
-                if (status.state == UbuntuState.NOT_EXTRACTED || status.state == UbuntuState.ERROR) {
-                    onExtractUbuntu()
-                } else {
-                    onNavigateSub(SubScreen.TERMINAL)
-                }
-            },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
-            ) {
-                UbuntuCircleBadge(size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (status.arch.contains("ARM64")) "ZX Linux ARM64" else "ZX Linux Workspace",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ZXColors.TextPrimary,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = status.detailText.replace("Ubuntu", "ZX Linux", ignoreCase = true).ifEmpty { "ZX Linux • Ready (Offline)" },
-                        fontSize = 11.sp,
-                        color = if (isReady) ZXColors.TextSecondary else ZXColors.Amber,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                    contentDescription = "Status",
-                    tint = if (isReady) ZXColors.Green else ZXColors.Amber,
-                    modifier = Modifier.size(25.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 2×2 Quick Actions Grid (Terminal, Desktop, File Manager, Toolchain)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            QuickActionCard(
-                title = "Terminal",
-                subtitle = "PRoot Bash",
-                icon = Icons.Rounded.Terminal,
-                accent = ZXColors.Primary,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.TERMINAL) }
-            )
-            QuickActionCard(
-                title = "Desktop",
-                subtitle = "Apps & GitHub",
-                icon = Icons.Rounded.Computer,
-                accent = ZXColors.Red,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.DESKTOP) }
-            )
-        }
-        Spacer(modifier = Modifier.height(9.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            QuickActionCard(
-                title = "File Manager",
-                subtitle = "/home/zx",
-                icon = Icons.Rounded.Folder,
-                accent = ZXColors.Amber,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.FILES) }
-            )
-            QuickActionCard(
-                title = "Toolchain",
-                subtitle = "Install PKGs",
-                icon = Icons.Rounded.Build,
-                accent = ZXColors.Blue,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigateSub(SubScreen.TOOLCHAIN) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Pack Hub & Deploy Hub Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            QuickActionCard(
-                title = if (packStatus.updateAvailable) "Pack Hub • New!" else "Pack Hub",
-                subtitle = when {
-                    packStatus.isInstalling -> "${(packStatus.progress * 100).toInt()}% downloading..."
-                    packStatus.updateAvailable -> "Hot-update ${packStatus.latestTag}"
-                    packStatus.installed -> "v${packStatus.installedVersion.ifBlank { "6.0" }} • Modules"
-                    else -> "Install zx1.tar"
-                },
-                icon = if (packStatus.updateAvailable) Icons.Rounded.Update else Icons.Rounded.CloudDownload,
-                accent = if (packStatus.installed) ZXColors.Green else ZXColors.Primary,
-                modifier = Modifier.weight(1f),
-                onClick = onOpenPackHub
-            )
-            QuickActionCard(
-                title = "Deploy Hub",
-                subtitle = if (packStatus.installed) "Bots & Tunnel" else "Locked • zx1.tar",
-                icon = if (packStatus.installed) Icons.Rounded.RocketLaunch else Icons.Rounded.Lock,
-                accent = if (packStatus.installed) Color(0xFF229ED9) else ZXColors.Amber,
-                modifier = Modifier.weight(1f),
-                onClick = onOpenDeployHub
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Floating Video Downloader Banner Card (YouTube / Instagram / TikTok / Reels -> /sdcard/Download/ZXVideos)
-        ZXCard(
-            modifier = Modifier.fillMaxWidth(),
-            borderColor = ZXColors.Primary.copy(alpha = 0.72f),
-            backgroundColor = Color(0xFF1A0B08),
-            onClick = { onNavigateSub(SubScreen.VIDEO_DOWNLOAD) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(ZXColors.Red, ZXColors.Primary)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Download, "Video Downloader", tint = Color.White, modifier = Modifier.size(21.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Video Downloader • Floating", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        "YT • IG • Reels • Floating Icon • Format Picker → SDCard",
-                        color = Color(0xFFFDBA74),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    "OPEN",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ZXColors.Primary)
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Airgorah — WiFi Security Audit Dashboard (Live Android Scan + airgorah-agent v0.9.0)
-        ZXCard(
-            modifier = Modifier.fillMaxWidth(),
-            borderColor = Color(0xFF06B6D4).copy(alpha = 0.72f),
-            backgroundColor = Color(0xFF07161C),
-            onClick = { onNavigateSub(SubScreen.AIRGORAH) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF06B6D4), Color(0xFF0284C7))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Radar, "Airgorah", tint = Color.White, modifier = Modifier.size(21.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Airgorah • WiFi Audit", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        "Live AP Scan • Interfaces • Captures • v0.9.0 ARM64",
-                        color = Color(0xFF67E8F9),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    "OPEN",
-                    color = Color(0xFF041016),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF06B6D4))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // One-Tap zx1.tar Tool Pack Card (Hot-Updateable Pack Hub entry)
-        if (!packStatus.installed || packStatus.isInstalling || packStatus.updateAvailable) {
-            ZXCard(
-                modifier = Modifier.fillMaxWidth(),
-                borderColor = if (packStatus.updateAvailable) ZXColors.GreenBorder.copy(alpha = 0.7f) else ZXColors.Primary.copy(alpha = 0.65f),
-                backgroundColor = if (packStatus.updateAvailable) Color(0xFF071B16) else Color(0xFF190C08),
-                onClick = onOpenPackHub,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background((if (packStatus.updateAvailable) ZXColors.Green else ZXColors.Primary).copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (packStatus.updateAvailable) Icons.Rounded.Update else Icons.Rounded.CloudDownload,
-                            null,
-                            tint = if (packStatus.updateAvailable) ZXColors.Green else ZXColors.PrimaryLight,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (packStatus.updateAvailable) "zx1.tar Update Ready!" else "Install zx1.tar v6.2",
-                            color = ZXColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = when {
-                                packStatus.isInstalling -> packStatus.message
-                                packStatus.updateAvailable -> "Hot-update yt-dlp, ffmpeg & tools (${packStatus.latestTag})"
-                                else -> "Unlock VS Code, Python, yt-dlp, ffmpeg, Bots & Deploy"
-                            },
-                            color = if (packStatus.updateAvailable) ZXColors.Green else ZXColors.PrimaryLight,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (packStatus.isInstalling) {
-                        Text(
-                            "Cancel",
-                            color = ZXColors.Red,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, ZXColors.Red.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                                .clickable { zxPackManager.cancelDownload() }
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    } else {
-                        Text(
-                            if (packStatus.updateAvailable) "UPDATE" else "OPEN",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (packStatus.updateAvailable) ZXColors.Green else ZXColors.Primary)
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-                if (packStatus.isInstalling) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { packStatus.progress.coerceIn(0.02f, 1f) },
-                        color = ZXColors.Primary,
-                        trackColor = ZXColors.SurfaceElevated,
-                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50))
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-
-        // Background Server Service Card (tapping opens Deploy Hub)
-        ZXCard(
-            modifier = Modifier.fillMaxWidth(),
-            borderColor = if (serviceRunning) ZXColors.GreenBorder.copy(alpha = 0.6f) else ZXColors.CardBorder,
-            backgroundColor = if (serviceRunning) Color(0xFF071B16) else ZXColors.Surface,
-            onClick = onOpenDeployHub,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (serviceRunning) ZXColors.Green.copy(alpha = 0.18f) else ZXColors.Primary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Dns,
-                        null,
-                        tint = if (serviceRunning) ZXColors.Green else ZXColors.PrimaryLight,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Server & Bot Service", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ZXColors.TextPrimary)
-                        if (serviceRunning) PulsingBeaconDot(color = ZXColors.Green, size = 6.dp)
-                    }
-                    Text(
-                        text = if (serviceRunning) {
-                            if (activePorts.isEmpty()) "Active • $uptimeLabel • Tap for Deploy Hub"
-                            else "${activePorts.joinToString { ":${it.port}" }} • $uptimeLabel"
-                        } else if (packStatus.installed) "Tap to manage bots & Cloudflared tunnel"
-                        else "Locked • Install zx1.tar first",
-                        fontSize = 10.sp,
-                        color = if (serviceRunning) ZXColors.Green else ZXColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Switch(
-                    checked = serviceRunning,
-                    onCheckedChange = { ZXLinuxService.toggle(context) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = ZXColors.Green,
-                        uncheckedTrackColor = ZXColors.SurfaceElevated
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Quick Tools Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Tools", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ZXColors.TextPrimary)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onNavigateSub(SubScreen.TOOLCHAIN) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text("View All", fontSize = 12.sp, color = ZXColors.PrimaryLight, fontWeight = FontWeight.Medium)
-                Icon(Icons.Rounded.ChevronRight, "View all", tint = ZXColors.PrimaryLight, modifier = Modifier.size(16.dp))
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // 2×2 GRID LAYOUT for Tools with crisp rich icon cards + strict zx1.tar lock badge!
-        gridTools.chunked(2).forEach { rowPair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                rowPair.forEach { tool ->
-                    GridToolCard(
-                        tool = tool,
-                        packInstalled = packStatus.installed,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (tool.id == "vscode") {
-                                onOpenCodeEditor()
-                            } else {
-                                onQuickToolClick(tool)
-                            }
-                        }
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(9.dp))
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-    }
-}
-
-@Composable
-private fun QuickActionCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .height(68.dp)
-            .bounceClickable(scaleDown = 0.94f, onClick = onClick)
-            .clip(RoundedCornerShape(15.dp)),
-        shape = RoundedCornerShape(15.dp),
-        color = ZXColors.Surface,
-        border = BorderStroke(1.dp, ZXColors.CardBorder)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.16f)),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ZXColors.Surface)
+                    .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenDrawer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, title, tint = accent, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Menu, "Menu", tint = ZXColors.TextPrimary, modifier = Modifier.size(21.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "ZX Linux",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        "TERMUX",
+                        color = Color(0xFF041016),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(ZXColors.Green)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    if (status.state == UbuntuState.READY) "Native ARM64 Ready • v7.0" else status.statusText,
+                    color = ZXColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (status.state == UbuntuState.READY) Color(0xFF07211B) else Color(0xFF1F140A))
+                    .border(
+                        1.dp,
+                        if (status.state == UbuntuState.READY) ZXColors.Green.copy(alpha = 0.5f) else ZXColors.Primary.copy(alpha = 0.5f),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        if (status.state == UbuntuState.READY) onOpenProInfo() else onExtractUbuntu()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (status.state == UbuntuState.READY) ZXColors.Green else ZXColors.Primary)
+                    )
+                    Text(
+                        if (status.state == UbuntuState.READY) (if (serviceRunning) "LIVE" else "v7.0") else "SETUP",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Optional Remote Announcement Banner (controlled by manifest.json)
+        if (announcementText.isNotBlank()) {
+            ZXCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = ZXColors.Primary.copy(alpha = 0.65f),
+                backgroundColor = Color(0xFF1A0D06),
+                onClick = if (announcementUrl.startsWith("http")) {
+                    {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(announcementUrl)))
+                        } catch (_: Exception) {}
+                    }
+                } else null,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.NotificationsActive, null, tint = ZXColors.PrimaryLight, modifier = Modifier.size(18.dp))
+                    Text(announcementText, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Live Pack Install Progress Card (shown when downloading/extracting Media or Deploy pack)
+        if (packStatus.isInstalling) {
+            ZXCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = ZXColors.Primary.copy(alpha = 0.7f),
+                backgroundColor = Color(0xFF150B07),
+                onClick = onOpenPackHub,
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text(packStatus.message, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (packStatus.speedText.isNotBlank()) {
+                            Text(packStatus.speedText, color = ZXColors.PrimaryLight, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { packStatus.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = ZXColors.Primary,
+                        trackColor = ZXColors.SurfaceElevated
+                    )
+                }
+            }
+        }
+
+        // HERO YouTube Thumbnail Card — Termux Native Terminal
+        YouTubeHeroToolCard(
+            title = "Termux Terminal",
+            subtitle = "Native ARM64 Bash • pkg install • zx-pack • Fast & Lightweight",
+            badgeText = "NATIVE • BASH",
+            channelTag = "ZX CORE ENGINE",
+            icon = Icons.Rounded.Terminal,
+            gradientColors = listOf(Color(0xFF0A2417), Color(0xFF0E4D2F), Color(0xFF10B981)),
+            accentColor = ZXColors.Green,
+            onClick = { onNavigateSub(SubScreen.TERMINAL) }
+        )
+
+        // Section Label
+        Text(
+            "TOOLS & WORKSPACE",
+            color = ZXColors.TextMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.sp
+        )
+
+        // 2-Column YouTube Thumbnail Grid
+        if (showVideoDownloader || showAirgorah) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (showVideoDownloader) {
+                    YouTubeGridToolCard(
+                        title = "Video Downloader",
+                        subtitle = "Floating YT / IG / Reels",
+                        badge = "FLOATING",
+                        icon = Icons.Rounded.Download,
+                        gradient = listOf(Color(0xFF3A0808), Color(0xFF991B1B), Color(0xFFF97316)),
+                        accent = ZXColors.Primary,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onNavigateSub(SubScreen.VIDEO_DOWNLOAD) }
+                    )
+                }
+                if (showAirgorah) {
+                    YouTubeGridToolCard(
+                        title = "Airgorah WiFi",
+                        subtitle = "Scan, Connect & Report",
+                        badge = "WIFI AUDIT",
+                        icon = Icons.Rounded.Radar,
+                        gradient = listOf(Color(0xFF061E29), Color(0xFF0E7490), Color(0xFF06B6D4)),
+                        accent = Color(0xFF06B6D4),
+                        modifier = Modifier.weight(1f),
+                        onClick = { onNavigateSub(SubScreen.AIRGORAH) }
+                    )
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            YouTubeGridToolCard(
+                title = "File Manager",
+                subtitle = "Home, SDCard & PKGs",
+                badge = "FILES",
+                icon = Icons.Rounded.Folder,
+                gradient = listOf(Color(0xFF281A04), Color(0xFF92400E), Color(0xFFF59E0B)),
+                accent = ZXColors.Amber,
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigateSub(SubScreen.FILES) }
+            )
+            if (showCodeEditor) {
+                YouTubeGridToolCard(
+                    title = "Code Editor",
+                    subtitle = "Fast Offline Editor",
+                    badge = "EDITOR",
+                    icon = Icons.Rounded.Code,
+                    gradient = listOf(Color(0xFF0C1A35), Color(0xFF1D4ED8), Color(0xFF38BDF8)),
+                    accent = ZXColors.Blue,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onNavigateSub(SubScreen.CODE_EDITOR) }
+                )
+            }
+        }
+
+        // Modular Packs Section (SDCard persistent!)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "MODULAR PACKS (SDCARD CACHED)",
+                color = ZXColors.TextMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp
+            )
+            Text(
+                "Manage →",
+                color = ZXColors.PrimaryLight,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onOpenPackHub)
+            )
+        }
+
+        if (showMediaPack || showDeployPack) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (showMediaPack) {
+                    YouTubeGridToolCard(
+                        title = "Media Tools",
+                        subtitle = "yt-dlp • ffmpeg • aria2",
+                        badge = when {
+                            mediaInstalled -> "INSTALLED"
+                            mediaCached -> "CACHED"
+                            else -> "PACK"
+                        },
+                        badgeColor = if (mediaInstalled) ZXColors.Green else if (mediaCached) ZXColors.Amber else ZXColors.Primary,
+                        icon = Icons.Rounded.VideoLibrary,
+                        gradient = listOf(Color(0xFF2B0A22), Color(0xFF9D174D), Color(0xFFEC4899)),
+                        accent = Color(0xFFF472B6),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (mediaInstalled) {
+                                Toast.makeText(context, "Media Tools already installed! (Use Terminal: yt-dlp / ffmpeg)", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onOpenPackHub()
+                            }
+                        }
+                    )
+                }
+                if (showDeployPack) {
+                    YouTubeGridToolCard(
+                        title = "Deploy Tools",
+                        subtitle = "cloudflared • gh • git",
+                        badge = when {
+                            deployInstalled -> "INSTALLED"
+                            deployCached -> "CACHED"
+                            else -> "PACK"
+                        },
+                        badgeColor = if (deployInstalled) ZXColors.Green else if (deployCached) ZXColors.Amber else ZXColors.Blue,
+                        icon = Icons.Rounded.CloudUpload,
+                        gradient = listOf(Color(0xFF0A1D2E), Color(0xFF0369A1), Color(0xFF38BDF8)),
+                        accent = ZXColors.Blue,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (deployInstalled) {
+                                onOpenDeployHub()
+                            } else {
+                                onOpenPackHub()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // Quick Toolchain + Deploy Hub Compact Cards
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ZXCard(
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigateSub(SubScreen.TOOLCHAIN) },
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(ZXColors.Primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Build, null, tint = ZXColors.Primary, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text("Toolchain", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${tools.count { it.installed }}/${tools.size} pkg", color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+
+            ZXCard(
+                modifier = Modifier.weight(1f),
+                onClick = onOpenPackHub,
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(ZXColors.Green.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.SdStorage, null, tint = ZXColors.Green, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text("Pack Hub", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("SDCard cache", color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun YouTubeHeroToolCard(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    channelTag: String,
+    icon: ImageVector,
+    gradientColors: List<Color>,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bounceClickable(onClick = onClick)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ZXColors.Surface)
+            .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+    ) {
+        // 16:7 sleek hero thumbnail banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2.25f)
+                .background(Brush.linearGradient(gradientColors))
+                .padding(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    .align(Alignment.Center),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, title, tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+            Text(
+                badgeText,
+                color = Color.White,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
+            )
+            Text(
+                channelTag,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = accentColor, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = ZXColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(subtitle, color = ZXColors.TextMuted, fontSize = 10.sp, maxLines = 1)
+                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(subtitle, color = ZXColors.TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun GridToolCard(
-    tool: ToolItem,
-    packInstalled: Boolean,
+private fun YouTubeGridToolCard(
+    title: String,
+    subtitle: String,
+    badge: String,
+    icon: ImageVector,
+    gradient: List<Color>,
+    accent: Color,
     modifier: Modifier = Modifier,
+    badgeColor: Color = Color.Black.copy(alpha = 0.72f),
     onClick: () -> Unit
 ) {
-    val isLocked = !packInstalled && tool.id in setOf("vscode", "python3", "cloudflared", "git")
-    val title = when (tool.id) {
-        "vscode" -> "Real VS Code"
-        "python3" -> "Python 3"
-        "cloudflared" -> "Cloudflared"
-        "git" -> "Git VCS"
-        else -> tool.name
-    }
-    val sub = when {
-        isLocked -> "Locked • zx1.tar"
-        tool.id == "vscode" -> "Dark Mobile IDE"
-        tool.installed -> tool.installedVersion.ifEmpty { "Ready" }
-        else -> tool.subtitle
-    }
-    val isReady = !isLocked && (tool.id == "vscode" || tool.installed)
-
-    Surface(
+    Column(
         modifier = modifier
-            .height(104.dp)
-            .bounceClickable(scaleDown = 0.94f, onClick = onClick)
-            .clip(RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        color = ZXColors.Surface,
-        border = BorderStroke(
-            1.dp,
-            when {
-                isLocked -> ZXColors.Amber.copy(alpha = 0.4f)
-                isReady -> Color(tool.colorHex).copy(alpha = 0.55f)
-                else -> ZXColors.CardBorder
-            }
-        )
+            .bounceClickable(onClick = onClick)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ZXColors.Surface)
+            .border(1.dp, ZXColors.CardBorder, RoundedCornerShape(14.dp))
     ) {
-        Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            if (isLocked) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(ZXColors.Amber.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Lock,
-                        contentDescription = "Locked",
-                        tint = ZXColors.Amber,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            } else if (isReady) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(ZXColors.Green)
-                )
-            }
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
+        // 16:9 YouTube Thumbnail Box
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9.2f)
+                .background(Brush.linearGradient(gradient))
+                .padding(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.3f))
+                    .align(Alignment.Center),
+                contentAlignment = Alignment.Center
             ) {
-                BrandToolIcon(
-                    toolId = tool.id,
-                    accentColor = if (isLocked) ZXColors.TextMuted else Color(tool.colorHex),
-                    size = 42.dp
+                Icon(icon, title, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Text(
+                badge,
+                color = Color.White,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(badgeColor)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Column {
-                    Text(
-                        text = title,
-                        color = if (isLocked) ZXColors.TextSecondary else ZXColors.TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = sub,
-                        color = when {
-                            isLocked -> ZXColors.Amber
-                            isReady -> ZXColors.Green
-                            else -> ZXColors.TextSecondary
-                        },
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (badge == "INSTALLED") {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = ZXColors.Green, modifier = Modifier.size(13.dp))
                 }
             }
+            Text(
+                subtitle,
+                color = ZXColors.TextSecondary,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

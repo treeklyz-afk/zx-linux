@@ -16,6 +16,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -276,9 +278,52 @@ private fun ZXLinuxRoot(
         }
     }
 
-    // Menu Drawer now ONLY contains File Manager (as explicitly requested!)
+    val remoteConfig by app.remoteConfigManager.config.collectAsState()
+    var bypassMaintenanceForTerminal by remember { mutableStateOf(false) }
+
+    if (remoteConfig.maintenance.enabled && !bypassMaintenanceForTerminal) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ZXColors.Background)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Rounded.Folder, null, tint = ZXColors.Primary, modifier = Modifier.size(48.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(remoteConfig.maintenance.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                remoteConfig.maintenance.message,
+                color = ZXColors.TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+            if (remoteConfig.maintenance.eta.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("ETA: ${remoteConfig.maintenance.eta}", color = ZXColors.PrimaryLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            TextButton(onClick = { app.remoteConfigManager.refresh() }) {
+                Text("Retry Status", color = ZXColors.Primary, fontWeight = FontWeight.Bold)
+            }
+            if (remoteConfig.maintenance.allowTerminal) {
+                TextButton(onClick = {
+                    bypassMaintenanceForTerminal = true
+                    activeSubScreen = SubScreen.TERMINAL
+                }) {
+                    Text("Open Termux Terminal Anyway", color = ZXColors.TextSecondary)
+                }
+            }
+        }
+        return
+    }
+
+    // Menu Drawer opens STRICTLY on Menu button tap (gesturesEnabled = false!)
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = false,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = ZXColors.Surface,
@@ -286,7 +331,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v6.5.0 • Pure Dark", fontSize = 11.sp, color = ZXColors.PrimaryLight)
+                    Text("v7.0.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -353,20 +398,9 @@ private fun ZXLinuxRoot(
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onExtractUbuntu = { triggerExtraction(force = true) }
                         )
-                        SubScreen.DESKTOP -> DesktopScreen(
-                            engine = app.engine,
-                            githubConnector = app.githubConnector,
-                            onBack = { activeSubScreen = SubScreen.NONE },
-                            onNavigateSub = { activeSubScreen = it },
-                            onNavigateTab = {
-                                activeSubScreen = SubScreen.NONE
-                                currentTab = it
-                            },
-                            onOpenFileInEditor = { path ->
-                                editorFilePath = path
-                                activeSubScreen = SubScreen.CODE_EDITOR
-                            }
-                        )
+                        SubScreen.DESKTOP -> {
+                            activeSubScreen = SubScreen.NONE
+                        }
                         SubScreen.FILES -> FilesScreen(
                             engine = app.engine,
                             fileRepo = app.fileRepo,
@@ -465,10 +499,15 @@ private fun ZXLinuxRoot(
                                     onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                                     onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB },
                                     onOpenCodeEditor = {
-                                        if (requirePackOrOpenHub("Real VS Code")) {
-                                            activeSubScreen = SubScreen.REAL_VSCODE
-                                        }
+                                        activeSubScreen = SubScreen.CODE_EDITOR
                                     },
+                                    announcementText = if (remoteConfig.announcement.enabled) remoteConfig.announcement.text else "",
+                                    announcementUrl = remoteConfig.announcement.actionUrl,
+                                    showVideoDownloader = remoteConfig.features.videoDownloader,
+                                    showAirgorah = remoteConfig.features.airgorah,
+                                    showCodeEditor = remoteConfig.features.codeEditor,
+                                    showMediaPack = remoteConfig.features.mediaPack,
+                                    showDeployPack = remoteConfig.features.deployPack,
                                     onQuickToolClick = { tool ->
                                         val gated = tool.id in setOf("vscode", "python3", "cloudflared", "git")
                                         if (gated && !requirePackOrOpenHub(tool.name)) {
@@ -521,7 +560,7 @@ private fun ZXLinuxRoot(
                                     onRestoreBackup = onRestoreBackup,
                                     onReextractUbuntu = { triggerExtraction(force = true) },
                                     onReplayOnboarding = { app.prefs.setOnboardingCompleted(false) },
-                                    onOpenDesktop = { activeSubScreen = SubScreen.DESKTOP },
+                                    onOpenDesktop = { Toast.makeText(context, "Desktop removed in v7.0 (Pure Termux Edition)", Toast.LENGTH_SHORT).show() },
                                     onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
                                     onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB }
                                 )
@@ -537,7 +576,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v6.5.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v7.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

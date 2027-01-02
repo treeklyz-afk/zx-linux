@@ -2,36 +2,40 @@ package com.zxlinux.app.core
 
 import android.content.Context
 import android.os.Build
-import android.system.ErrnoException
 import android.system.Os
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
+import java.util.zip.ZipInputStream
 
 /**
- * Handles offline extraction of the bundled Ubuntu 24.04 LTS ARM64 rootfs tarball
- * from APK assets into app internal storage, preserving symlinks and Unix permissions
- * without requiring any external tar binary or internet connection.
+ * Pure Termux ARM64 Bootstrap Engine (v7.0.0 — NO Ubuntu bloat!).
+ *
+ * Extracts official Termux `bootstrap-aarch64.zip` (bundled inside APK as
+ * `assets/ubuntu/termux-bootstrap-aarch64.bin` so AAPT2 leaves it untouched),
+ * recreates every symlink from `SYMLINKS.txt`, sets executable permissions,
+ * and prepares persistent `/sdcard/ZXLinux/` storage so packs survive uninstall.
+ *
+ * Keeps legacy property names (`rootfsDir`, `homeDir`, `projectsDir`) so every
+ * existing screen continues working with zero breakage.
  */
 class UbuntuBootstrap(private val context: Context) {
 
-    val ubuntuRoot: File = File(context.filesDir, "ubuntu")
-    val rootfsDir: File = File(ubuntuRoot, "rootfs")
-    val homeDir: File = File(rootfsDir, "home/zx")
+    val ubuntuRoot: File = File(context.filesDir, "termux")
+    val rootfsDir: File = File(ubuntuRoot, "usr")   // Termux $PREFIX
+    val homeDir: File = File(ubuntuRoot, "home")    // Termux $HOME
     val projectsDir: File = File(homeDir, "Projects")
     val prootTmpDir: File = File(context.cacheDir, "proot_tmp")
-    private val readyMarker: File = File(ubuntuRoot, ".zx_ready")
+    val persistentSdDir: File = File("/sdcard/ZXLinux")
+    val persistentPacksDir: File = File(persistentSdDir, "packs")
+    private val readyMarker: File = File(ubuntuRoot, ".zx_termux_ready")
 
-    private val _status = MutableStateFlow(ExtractionStatus())
+    private val _status = MutableStateFlow(ExtractionStatus(rootfsVersion = "Termux ARM64"))
     val status: StateFlow<ExtractionStatus> = _status.asStateFlow()
 
     val nativeLibDir: File
@@ -54,43 +58,31 @@ class UbuntuBootstrap(private val context: Context) {
         }
     }
 
-    private fun findRootfsAssetName(): String? {
-        val candidates = listOf(ROOTFS_ASSET_NAME, "ubuntu-rootfs-arm64.tar.gz", "ubuntu-rootfs-arm64.tar")
-        for (name in candidates) {
-            if (canOpenAsset("ubuntu/$name")) return name
+    private fun findBootstrapAssetName(): String? {
+        val candidates = listOf(BOOTSTRAP_ASSET_NAME, "bootstrap-aarch64.zip")
+        candidates.forEach { name ->
+            if (canOpenAsset("$ASSET_FOLDER/$name")) return name
         }
         val list = try {
-            context.assets.list("ubuntu")?.toSet() ?: emptySet()
-        } catch (_: IOException) {
-            emptySet()
-        }
-        return candidates.firstOrNull { it in list }
-    }
-
-    fun hasBundledRootfs(): Boolean = findRootfsAssetName() != null
-
-    fun readBundledVersion(): String {
-        return try {
-            context.assets.open("ubuntu/rootfs-version.txt")
-                .bufferedReader()
-                .use { it.readText().trim() }
-                .replace("Ubuntu", "ZX Linux", ignoreCase = true)
-                .ifEmpty { "ZX Linux 24.04 ARM64" }
+            context.assets.list(ASSET_FOLDER)?.toList().orEmpty()
         } catch (_: Exception) {
-            "ZX Linux 24.04 ARM64"
+            emptyList()
         }
+        return list.firstOrNull { it.contains("termux") || it.endsWith(".zip") || it.endsWith(".bin") }
     }
+
+    fun hasBundledRootfs(): Boolean = findBootstrapAssetName() != null
+
+    fun readBundledVersion(): String = "Termux ARM64 (Native)"
 
     fun isProotAvailable(): Boolean {
-        return prootBinary.exists() && prootBinary.canExecute() && prootLoader.exists()
+        return prootBinary.exists() && prootBinary.canExecute()
     }
 
     fun isExtracted(): Boolean {
-        val hasShell = File(rootfsDir, "usr/bin/bash").exists() ||
-            File(rootfsDir, "bin/bash").exists() ||
-            File(rootfsDir, "bin/sh").exists()
-        val hasEnv = File(rootfsDir, "usr/bin/env").exists() || File(rootfsDir, "bin/env").exists()
-        return readyMarker.exists() && hasShell && hasEnv
+        val hasBash = File(rootfsDir, "bin/bash").exists()
+        val hasPkg = File(rootfsDir, "bin/pkg").exists()
+        return readyMarker.exists() && hasBash && hasPkg
     }
 
     fun checkState() {
@@ -98,16 +90,25 @@ class UbuntuBootstrap(private val context: Context) {
         val version = readBundledVersion()
         val archLabel = when {
             Build.SUPPORTED_ABIS.any { it.contains("arm64") } -> "ARM64 (aarch64)"
-            else -> Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown"
+            else -> Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        }
+
+        // Reclaim disk space from old Ubuntu rootfs if upgrading from v6.x
+        try {
+            val legacyUbuntu = File(context.filesDir, "ubuntu")
+            if (legacyUbuntu.exists()) {
+                legacyUbuntu.deleteRecursively()
+            }
+        } catch (_: Exception) {
         }
 
         if (isExtracted()) {
-            ensureZxSkeleton()
+            ensureRuntimeHelpers()
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = if (prootOk) "Connected to ZX Linux" else "ZX Linux Files Ready",
-                detailText = if (prootOk) "ZX Linux • Ready (Offline)" else "PRoot missing for ${Build.SUPPORTED_ABIS.firstOrNull()}",
+                statusText = "Termux ARM64 Ready",
+                detailText = if (prootOk) "Native Bionic Engine • Online" else "Files Ready",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
@@ -119,20 +120,19 @@ class UbuntuBootstrap(private val context: Context) {
             _status.value = ExtractionStatus(
                 state = UbuntuState.NOT_EXTRACTED,
                 progress = 0f,
-                statusText = "Ready to Extract ZX Linux",
-                detailText = "Bundled offline archive detected",
+                statusText = "Ready to extract Termux ARM64 (~35 MB)",
+                detailText = "Fast native shell • Zero Ubuntu bloat • Offline ready",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
         } else {
-            ensureZxSkeleton()
             _status.value = ExtractionStatus(
                 state = UbuntuState.MISSING_BUNDLE,
-                progress = 1f,
-                statusText = "ZX Linux Workspace Ready",
-                detailText = "Core bundle missing (use GitHub Actions CI build)",
-                rootfsVersion = "ZX Linux (No Bundle)",
+                progress = 0f,
+                statusText = "Termux bootstrap missing from APK",
+                detailText = "Run scripts/prepare-assets.sh via GitHub Actions.",
+                rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
@@ -141,216 +141,151 @@ class UbuntuBootstrap(private val context: Context) {
 
     suspend fun extractIfNeeded(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!force && isExtracted()) {
-            ensureZxSkeleton()
+            ensureRuntimeHelpers()
             checkState()
             return@withContext true
         }
 
-        val assetName = findRootfsAssetName()
+        val assetName = findBootstrapAssetName()
         if (assetName == null) {
-            ensureZxSkeleton()
             checkState()
             return@withContext false
         }
 
         val version = readBundledVersion()
         val prootOk = isProotAvailable()
-        val archLabel = if (Build.SUPPORTED_ABIS.any { it.contains("arm64") }) {
-            "ARM64 (aarch64)"
-        } else {
-            Build.SUPPORTED_ABIS.firstOrNull() ?: "ARM64"
-        }
+        val archLabel = if (Build.SUPPORTED_ABIS.any { it.contains("arm64") }) "ARM64 (aarch64)" else Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
 
         try {
+            if (force && ubuntuRoot.exists()) {
+                _status.value = ExtractionStatus(
+                    state = UbuntuState.EXTRACTING,
+                    progress = 0.04f,
+                    statusText = "Cleaning old Termux files...",
+                    detailText = "Preparing clean native prefix",
+                    rootfsVersion = version,
+                    arch = archLabel,
+                    prootAvailable = prootOk
+                )
+                ubuntuRoot.deleteRecursively()
+            }
+
+            rootfsDir.mkdirs()
+            homeDir.mkdirs()
+            projectsDir.mkdirs()
+            prootTmpDir.mkdirs()
+            File(rootfsDir, "tmp").mkdirs()
+
             _status.value = ExtractionStatus(
                 state = UbuntuState.EXTRACTING,
-                progress = 0.02f,
-                statusText = "Preparing ZX Linux Core...",
-                detailText = "Clearing previous environment",
+                progress = 0.1f,
+                statusText = "Extracting Termux ARM64 bootstrap...",
+                detailText = "Unpacking native Bionic binaries (~35 MB)",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
 
-            if (force && rootfsDir.exists()) {
-                deleteRecursively(rootfsDir)
-            }
-            readyMarker.delete()
-            ubuntuRoot.mkdirs()
-            rootfsDir.mkdirs()
-            prootTmpDir.mkdirs()
+            val symlinksContent = StringBuilder()
+            val buf = ByteArray(64 * 1024)
+            var count = 0
 
-            val assetFd = try {
-                context.assets.openFd("ubuntu/$assetName")
-            } catch (_: Exception) {
-                null
-            }
-            val totalAssetBytes = assetFd?.length ?: 35L * 1024L * 1024L
-            assetFd?.close()
-
-            val countingStream = CountingInputStream(
-                BufferedInputStream(context.assets.open("ubuntu/$assetName"), 64 * 1024)
-            )
-            val bufferedForMagic = BufferedInputStream(countingStream, 8)
-            bufferedForMagic.mark(4)
-            val b0 = bufferedForMagic.read()
-            val b1 = bufferedForMagic.read()
-            bufferedForMagic.reset()
-            val isGzip = (b0 == 0x1F && b1 == 0x8B)
-            val tarSourceStream: java.io.InputStream = if (isGzip) {
-                GzipCompressorInputStream(bufferedForMagic, true)
-            } else {
-                bufferedForMagic
-            }
-
-            val deferredHardLinks = mutableListOf<Pair<File, File>>()
-            val deferredModes = mutableListOf<Pair<File, Int>>()
-            var entryCount = 0
-            var lastUiUpdate = 0L
-
-            tarSourceStream.use { unpackedIn ->
-                TarArchiveInputStream(unpackedIn).use { tarIn ->
-                    var entry: TarArchiveEntry? = tarIn.nextEntry
+            context.assets.open("$ASSET_FOLDER/$assetName").use { raw ->
+                ZipInputStream(BufferedInputStream(raw, 64 * 1024)).use { zis ->
+                    var entry = zis.nextEntry
                     while (entry != null) {
-                        val cleanName = entry.name.removePrefix("./").removePrefix("/")
-                        if (cleanName.isNotEmpty() && !cleanName.contains("..")) {
-                            val outFile = File(rootfsDir, cleanName)
-                            val mode = entry.mode and 0b111111111111
-
-                            when {
-                                entry.isDirectory -> {
-                                    outFile.mkdirs()
-                                    if (mode != 0) {
-                                        deferredModes.add(outFile to (mode or 0b111000000))
+                        val name = entry.name.trimStart('/')
+                        if (name == "SYMLINKS.txt") {
+                            symlinksContent.append(zis.readBytes().toString(Charsets.UTF_8))
+                        } else if (name.isNotEmpty() && !name.contains("..")) {
+                            val outFile = File(rootfsDir, name)
+                            if (entry.isDirectory) {
+                                outFile.mkdirs()
+                            } else {
+                                outFile.parentFile?.mkdirs()
+                                if (outFile.exists()) outFile.delete()
+                                FileOutputStream(outFile).use { fos ->
+                                    var read = zis.read(buf)
+                                    while (read != -1) {
+                                        fos.write(buf, 0, read)
+                                        read = zis.read(buf)
                                     }
                                 }
-                                entry.isSymbolicLink -> {
-                                    outFile.parentFile?.mkdirs()
-                                    if (outFile.exists() || isSymlink(outFile)) {
-                                        outFile.delete()
-                                    }
-                                    try {
-                                        Os.symlink(entry.linkName, outFile.absolutePath)
-                                    } catch (_: ErrnoException) {
-                                        // Ignore duplicate/unsupported symlinks
-                                    }
+                                if (name.startsWith("bin/") || name.startsWith("libexec/") || name.startsWith("lib/apt/methods/")) {
+                                    makeExecutable(outFile)
                                 }
-                                entry.isLink -> {
-                                    val targetClean = entry.linkName.removePrefix("./").removePrefix("/")
-                                    val target = File(rootfsDir, targetClean)
-                                    deferredHardLinks.add(target to outFile)
-                                }
-                                entry.isFile -> {
-                                    outFile.parentFile?.mkdirs()
-                                    if (outFile.exists() || isSymlink(outFile)) {
-                                        outFile.delete()
-                                    }
-                                    FileOutputStream(outFile).use { fos ->
-                                        val buf = ByteArray(32 * 1024)
-                                        var len: Int
-                                        while (tarIn.read(buf).also { len = it } != -1) {
-                                            fos.write(buf, 0, len)
-                                        }
-                                    }
-                                    if (mode != 0) {
-                                        try {
-                                            Os.chmod(outFile.absolutePath, mode or 0b110000000)
-                                        } catch (_: ErrnoException) {
-                                        }
-                                    }
-                                }
-                                // Skip device nodes (block/char/fifo) — PRoot bind-mounts host /dev
                             }
-                            entryCount++
                         }
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastUiUpdate > 120L) {
-                            lastUiUpdate = now
-                            val frac = (countingStream.bytesRead.toFloat() / totalAssetBytes.toFloat())
-                                .coerceIn(0.03f, 0.90f)
-                            _status.value = ExtractionStatus(
-                                state = UbuntuState.EXTRACTING,
+                        count++
+                        if (count % 180 == 0) {
+                            val frac = (0.12f + (count / 4200f) * 0.68f).coerceIn(0.12f, 0.80f)
+                            _status.value = _status.value.copy(
                                 progress = frac,
-                                statusText = "Extracting ZX Linux ARM64...",
-                                detailText = "$entryCount files unpacked • ${(frac * 100).toInt()}%",
-                                rootfsVersion = version,
-                                arch = archLabel,
-                                prootAvailable = prootOk
+                                statusText = "Extracting Termux ($count files)...",
+                                detailText = "No internet needed"
                             )
                         }
-                        entry = tarIn.nextEntry
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
                 }
             }
 
-            _status.value = ExtractionStatus(
-                state = UbuntuState.EXTRACTING,
-                progress = 0.93f,
-                statusText = "Configuring links & permissions...",
-                detailText = "Linking ${deferredHardLinks.size} system entries",
-                rootfsVersion = version,
-                arch = archLabel,
-                prootAvailable = prootOk
+            // Apply every symlink from SYMLINKS.txt (format: "target←./link/path")
+            _status.value = _status.value.copy(
+                progress = 0.86f,
+                statusText = "Linking Termux binaries & libraries...",
+                detailText = "Creating symlinks"
             )
-
-            // Resolve hardlinks (copy fallback if FS rejects hardlinks)
-            for ((target, link) in deferredHardLinks) {
-                try {
-                    link.parentFile?.mkdirs()
-                    if (link.exists() || isSymlink(link)) link.delete()
-                    if (target.exists()) {
+            symlinksContent.toString().lineSequence().forEach { line ->
+                if (line.isBlank()) return@forEach
+                val parts = line.split("\u2190", limit = 2)
+                if (parts.size == 2) {
+                    val target = parts[0]
+                    val relLink = parts[1].removePrefix("./").trimStart('/')
+                    if (relLink.isNotEmpty() && !relLink.contains("..")) {
+                        val linkFile = File(rootfsDir, relLink)
+                        linkFile.parentFile?.mkdirs()
                         try {
-                            Os.link(target.absolutePath, link.absolutePath)
-                        } catch (_: ErrnoException) {
-                            target.copyTo(link, overwrite = true)
+                            if (linkFile.exists() || isSymlink(linkFile)) linkFile.delete()
+                            Os.symlink(target, linkFile.absolutePath)
+                        } catch (_: Exception) {
                         }
                     }
-                } catch (_: Exception) {
                 }
             }
 
-            // Apply directory modes last (so read-only dirs don't block unpacking children)
-            for ((dir, mode) in deferredModes.asReversed()) {
-                try {
-                    Os.chmod(dir.absolutePath, mode)
-                } catch (_: ErrnoException) {
-                }
-            }
+            // Ensure all bin/ files are executable
+            File(rootfsDir, "bin").listFiles()?.forEach { makeExecutable(it) }
+            File(rootfsDir, "libexec").walkTopDown().maxDepth(3).forEach { if (it.isFile) makeExecutable(it) }
 
-            _status.value = ExtractionStatus(
-                state = UbuntuState.EXTRACTING,
-                progress = 0.97f,
-                statusText = "Setting up ZX Linux environment...",
-                detailText = "Creating /home/zx, starter projects & neofetch",
-                rootfsVersion = version,
-                arch = archLabel,
-                prootAvailable = prootOk
+            _status.value = _status.value.copy(
+                progress = 0.94f,
+                statusText = "Configuring Termux shell & SDCard storage...",
+                detailText = "Installing zx-pack, aliases & helpers"
             )
 
-            configureUbuntuSystem()
-            ensureZxSkeleton()
-
-            readyMarker.writeText("$version\n${System.currentTimeMillis()}\n$entryCount files\n")
+            ensureRuntimeHelpers()
+            readyMarker.writeText("termux=bootstrap-arm64\nversion=7.0.0\n")
 
             _status.value = ExtractionStatus(
                 state = UbuntuState.READY,
                 progress = 1f,
-                statusText = if (prootOk) "Connected to ZX Linux" else "ZX Linux Ready",
-                detailText = "ZX Linux • Ready (Offline)",
+                statusText = "Termux ARM64 Ready!",
+                detailText = "Native shell ready • $count entries",
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
             )
             true
         } catch (e: Exception) {
-            ErrorLogManager.logThrowable("UbuntuBootstrap", e)
+            ErrorLogManager.log("TermuxBootstrap", "Extraction failed", e)
             _status.value = ExtractionStatus(
                 state = UbuntuState.ERROR,
                 progress = 0f,
-                statusText = "Extraction Failed",
-                detailText = e.localizedMessage ?: "Unknown error",
-                errorMessage = e.stackTraceToString().take(600),
+                statusText = "Extraction failed",
+                detailText = e.message ?: "Unknown error",
+                errorMessage = e.stackTraceToString(),
                 rootfsVersion = version,
                 arch = archLabel,
                 prootAvailable = prootOk
@@ -359,619 +294,214 @@ class UbuntuBootstrap(private val context: Context) {
         }
     }
 
-    private fun configureUbuntuSystem() {
-        // Ensure essential dirs exist (including X11 & runtime dirs for XFCE/VNC)
-        listOf(
-            "tmp", "tmp/.X11-unix", "var/tmp", "dev/shm", "proc", "sys", "dev",
-            "run", "var/run", "root/.vnc", "home/zx/.vnc", "sdcard",
-            "usr/local/bin", "etc/apt/apt.conf.d"
-        ).forEach { File(rootfsDir, it).mkdirs() }
-
-        // Ensure critical binaries are executable on Android ext4/f2fs
-        listOf("usr/bin/bash", "bin/bash", "usr/bin/sh", "bin/sh", "usr/bin/env", "usr/bin/dash")
-            .map { File(rootfsDir, it) }
-            .filter { it.exists() }
-            .forEach { makeExecutable(it) }
-
-        // Sticky perms for /tmp/.X11-unix
-        try {
-            Os.chmod(File(rootfsDir, "tmp").absolutePath, 1023) // 01777
-            Os.chmod(File(rootfsDir, "tmp/.X11-unix").absolutePath, 1023)
-        } catch (_: ErrnoException) {
-        }
-
-        // DNS & hosts for when internet IS available (apt/pkg/curl/pip/git downloads)
-        val resolv = File(rootfsDir, "etc/resolv.conf")
-        if (isSymlink(resolv)) resolv.delete()
-        resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 2001:4860:4860::8888\n")
-
-        File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost zx-linux\n::1 localhost ip6-localhost\n")
-        File(rootfsDir, "etc/hostname").writeText("zx-linux\n")
-
-        // Critical PRoot fix: disable apt sandbox user switching + stronger download retries
-        File(rootfsDir, "etc/apt/apt.conf.d/99zx-proot").writeText(
-            """
-            APT::Sandbox::User "root";
-            Acquire::Retries "5";
-            Acquire::http::Timeout "30";
-            Acquire::https::Timeout "30";
-            Dpkg::Options:: "--force-confdef";
-            Dpkg::Options:: "--force-confold";
-            """.trimIndent() + "\n"
-        )
-
-        // Add 'zx' user entry if missing in /etc/passwd & /etc/group
-        val passwd = File(rootfsDir, "etc/passwd")
-        if (passwd.exists() && !passwd.readText().contains("\nzx:") && !passwd.readText().startsWith("zx:")) {
-            passwd.appendText("zx:x:1000:1000:ZX User:/home/zx:/bin/bash\n")
-        }
-        val group = File(rootfsDir, "etc/group")
-        if (group.exists() && !group.readText().contains("\nzx:") && !group.readText().startsWith("zx:")) {
-            group.appendText("zx:x:1000:\n")
-        }
-
-        ensureRuntimeHelpers()
-    }
-
-    /**
-     * Safely refreshes DNS, apt PRoot config, neofetch, zx-info, zx-desktop, zx-get,
-     * and the supercharged Termux++ `pkg` command (also upgrades existing installs automatically!).
-     */
     fun ensureRuntimeHelpers() {
         try {
-            File(rootfsDir, "usr/local/bin").mkdirs()
-            File(rootfsDir, "etc/apt/apt.conf.d").mkdirs()
+            val binDir = File(rootfsDir, "bin").apply { mkdirs() }
+            File(rootfsDir, "tmp").mkdirs()
+            File(rootfsDir, "etc/zx-packs").mkdirs()
+            homeDir.mkdirs()
+            projectsDir.mkdirs()
+            File(homeDir, "Downloads").mkdirs()
 
-            val resolv = File(rootfsDir, "etc/resolv.conf")
-            if (isSymlink(resolv)) resolv.delete()
-            if (!resolv.exists() || resolv.length() < 10L) {
-                resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 2001:4860:4860::8888\n")
+            // Persistent SDCard folders (survive app uninstall & reinstall!)
+            try {
+                persistentPacksDir.mkdirs()
+                File(persistentSdDir, "patches").mkdirs()
+                File(persistentSdDir, "backups").mkdirs()
+            } catch (_: Exception) {
             }
 
-            File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost zx-linux\n::1 localhost ip6-localhost\n")
-            File(rootfsDir, "etc/hostname").writeText("zx-linux\n")
+            // Write neofetch (ZX Termux banner)
+            val neofetch = File(binDir, "neofetch")
+            neofetch.writeText(TERMUX_NEOFETCH_SCRIPT)
+            makeExecutable(neofetch)
 
-            File(rootfsDir, "etc/apt/apt.conf.d/99zx-proot").writeText(
-                """
-                APT::Sandbox::User "root";
-                Acquire::Retries "5";
-                Acquire::http::Timeout "30";
-                Acquire::https::Timeout "30";
-                Dpkg::Options:: "--force-confdef";
-                Dpkg::Options:: "--force-confold";
-                """.trimIndent() + "\n"
-            )
+            // Write zx-pack CLI for modular Media & Deploy packs (checks SDCard cache first!)
+            val zxPack = File(binDir, "zx-pack")
+            zxPack.writeText(ZX_PACK_SCRIPT)
+            makeExecutable(zxPack)
 
-            val neofetchFile = File(rootfsDir, "usr/local/bin/neofetch")
-            neofetchFile.writeText(NEOFETCH_SCRIPT)
-            makeExecutable(neofetchFile)
-
-            val zxInfo = File(rootfsDir, "usr/local/bin/zx-info")
+            // Write zx-info & zx-setup-storage
+            val zxInfo = File(binDir, "zx-info")
             zxInfo.writeText(ZX_INFO_SCRIPT)
             makeExecutable(zxInfo)
 
-            val zxDesktop = File(rootfsDir, "usr/local/bin/zx-desktop")
-            zxDesktop.writeText(ZX_DESKTOP_SCRIPT)
-            makeExecutable(zxDesktop)
+            val setupStorage = File(binDir, "zx-setup-storage")
+            setupStorage.writeText(ZX_STORAGE_SCRIPT)
+            makeExecutable(setupStorage)
 
-            val zxGet = File(rootfsDir, "usr/local/bin/zx-get")
-            zxGet.writeText(ZX_GET_SCRIPT)
-            makeExecutable(zxGet)
-
-            val pkgWrapper = File(rootfsDir, "usr/local/bin/pkg")
-            pkgWrapper.writeText(TERMUX_PKG_SCRIPT)
-            makeExecutable(pkgWrapper)
-
-            // Case-insensitive wrappers so typing "PKG install python" on a mobile keyboard WORKS seamlessly!
-            mapOf(
-                "PKG" to "#!/bin/bash\nexec /usr/local/bin/pkg \"${'$'}@\"\n",
-                "Pkg" to "#!/bin/bash\nexec /usr/local/bin/pkg \"${'$'}@\"\n",
-                "APT" to "#!/bin/bash\nexec apt-get \"${'$'}@\"\n",
-                "Apt" to "#!/bin/bash\nexec apt-get \"${'$'}@\"\n",
-                "PIP" to "#!/bin/bash\nexec pip3 --break-system-packages \"${'$'}@\"\n",
-                "PYTHON" to "#!/bin/bash\nexec python3 \"${'$'}@\"\n",
-                "Python" to "#!/bin/bash\nexec python3 \"${'$'}@\"\n",
-                "zx-video" to ZX_VIDEO_SCRIPT,
-                "zx-bg-dl" to ZX_BG_DL_SCRIPT,
-                "termux-setup-storage" to SETUP_STORAGE_SCRIPT,
-                "zx-setup-storage" to SETUP_STORAGE_SCRIPT
-            ).forEach { (name, body) ->
-                val f = File(rootfsDir, "usr/local/bin/$name")
-                f.writeText(body)
-                makeExecutable(f)
-            }
-
-            // Deploy bundled ZX Studio backend & offline localhost dashboard from APK assets
-            val studioShare = File(rootfsDir, "usr/local/share/zx-studio")
-            studioShare.mkdirs()
+            // Deploy zx-airgorah with Termux bash shebang
             try {
-                context.assets.open("studio/index.html").use { inp ->
-                    File(studioShare, "index.html").outputStream().use { out -> inp.copyTo(out) }
-                }
-            } catch (_: Exception) {
-            }
-            listOf("zx-studio", "zx-hyperframes", "zx-whisper", "zx-blender", "zx-workflow").forEach { sName ->
-                try {
-                    val dst = File(rootfsDir, "usr/local/bin/$sName")
-                    context.assets.open("studio/$sName").use { inp ->
-                        dst.outputStream().use { out -> inp.copyTo(out) }
-                    }
-                    makeExecutable(dst)
-                } catch (_: Exception) {
-                }
-            }
-            try {
-                val agDst = File(rootfsDir, "usr/local/bin/zx-airgorah")
-                context.assets.open("airgorah/zx-airgorah").use { inp ->
-                    agDst.outputStream().use { out -> inp.copyTo(out) }
-                }
+                val agRaw = context.assets.open("airgorah/zx-airgorah").bufferedReader().readText()
+                    .replaceFirst("#!/bin/bash", "#!/data/data/com.termux/files/usr/bin/bash")
+                val agDst = File(binDir, "zx-airgorah")
+                agDst.writeText(agRaw)
                 makeExecutable(agDst)
             } catch (_: Exception) {
             }
+
+            // Clean .bashrc with orange/red Termux prompt + handy aliases
+            val bashrc = File(homeDir, ".bashrc")
+            bashrc.writeText(TERMUX_BASHRC)
+
+            // Ensure .bash_profile sources .bashrc
+            val profile = File(homeDir, ".bash_profile")
+            profile.writeText("[ -f \"\$HOME/.bashrc\" ] && source \"\$HOME/.bashrc\"\n")
+
+            // Ensure /sdcard/Download symlink inside $HOME/downloads
+            val dlLink = File(homeDir, "storage")
+            if (!dlLink.exists() && !isSymlink(dlLink)) {
+                try { Os.symlink("/sdcard", dlLink.absolutePath) } catch (_: Exception) {}
+            }
         } catch (_: Exception) {
-        }
-    }
-
-    fun ensureZxSkeleton() {
-        val dirs = listOf(
-            "Desktop", "Documents", "Downloads", "Music", "Pictures", "Projects", "Videos"
-        )
-        dirs.forEach { File(homeDir, it).mkdirs() }
-
-        // Ensure .bashrc has crisp Root/Kali-style colored prompt & colors
-        val bashrc = File(homeDir, ".bashrc")
-        if (!bashrc.exists()) {
-            bashrc.writeText(
-                """
-                # ZX Linux v6.2 Default Shell Config
-                export TERM=xterm-256color
-                export LANG=C.UTF-8
-                export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-                alias ll='ls -alF --color=auto'
-                alias la='ls -A --color=auto'
-                alias ls='ls --color=auto'
-                alias grep='grep --color=auto'
-                alias code='code-server'
-                alias gh-push='zx-gh-push'
-                alias apk-build='zx-apk-build'
-                alias dl='zx-get'
-                alias bgdl='zx-bg-dl'
-                alias PKG='pkg'
-                alias Pkg='pkg'
-                alias python='python3'
-                alias Python='python3'
-                alias pip='pip3'
-                alias PIP='pip3'
-                [ -f ~/.zx_github_env ] && source ~/.zx_github_env
-                PS1='\[\e[1;31m\]┌──(\[\e[1;37m\]\u@zx-linux\[\e[1;31m\])-[\[\e[1;33m\]\w\[\e[1;31m\]]\n└─\$ \[\e[0m\]'
-                """.trimIndent() + "\n"
-            )
-        }
-
-        // Welcome docs
-        val welcomeDoc = File(homeDir, "Documents/Welcome.md")
-        if (!welcomeDoc.exists()) {
-            welcomeDoc.writeText(
-                """
-                # Welcome to ZX Linux
-                
-                Your offline-ready **ZX Linux ARM64** environment bundled directly inside Android!
-                
-                ## Quick Commands (Termux++)
-                - `neofetch` — Show system stats & ZX Linux banner
-                - `zx-info` — Inspect core, memory & installed toolchains
-                - `pkg install python node ffmpeg git` — Smart package installer with Termux aliases
-                - `pkg pip requests python-telegram-bot` — Install Python packages fast
-                - `pkg npm pm2 express` — Install global Node.js tools
-                - `zx-get <url> [filename]` — Resume-capable downloader to `/home/zx/Downloads`
-                - `pkg clone <repo-url>` — Clone straight into `/home/zx/Projects`
-                - `pkg fix` — Repair broken dpkg/apt locks & DNS
-                
-                ## Folders
-                - `/home/zx/Projects` — Your code projects
-                - `/home/zx/Downloads` — Imported & downloaded files
-                """.trimIndent() + "\n"
-            )
-        }
-
-        val guideNote = File(homeDir, "Documents/OfflineGuide.txt")
-        if (!guideNote.exists()) {
-            guideNote.writeText(
-                "ZX Linux runs ARM64 Linux via PRoot completely offline.\n" +
-                    "Use File Manager → PKGs to uninstall dependencies safely,\n" +
-                    "Projects to build apps, and Terminal (pkg / pip / npm / zx-get) for any downloads.\n"
-            )
-        }
-
-        // Seed the starter projects if Projects directory is empty
-        ProjectRepository.seedStarterProjects(projectsDir)
-    }
-
-    private fun makeExecutable(file: File) {
-        try {
-            Os.chmod(file.absolutePath, 493) // 0755
-        } catch (_: ErrnoException) {
-            file.setExecutable(true, false)
         }
     }
 
     private fun isSymlink(file: File): Boolean {
         return try {
-            val lstat = Os.lstat(file.absolutePath)
-            (lstat.st_mode and android.system.OsConstants.S_IFMT) == android.system.OsConstants.S_IFLNK
+            val st = Os.lstat(file.absolutePath)
+            android.system.OsConstants.S_ISLNK(st.st_mode)
         } catch (_: Exception) {
             false
         }
     }
 
-    fun deleteRecursively(file: File) {
-        if (isSymlink(file)) {
-            file.delete()
-            return
+    private fun makeExecutable(file: File) {
+        try {
+            if (!isSymlink(file)) {
+                Os.chmod(file.absolutePath, 493) // 0755
+            }
+        } catch (_: Exception) {
+            file.setExecutable(true, false)
         }
-        if (file.isDirectory) {
-            file.listFiles()?.forEach { deleteRecursively(it) }
-        }
-        file.delete()
-    }
-
-    private class CountingInputStream(private val delegate: java.io.InputStream) : java.io.InputStream() {
-        var bytesRead: Long = 0L
-            private set
-
-        override fun read(): Int {
-            val b = delegate.read()
-            if (b >= 0) bytesRead++
-            return b
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val n = delegate.read(b, off, len)
-            if (n > 0) bytesRead += n
-            return n
-        }
-
-        override fun close() = delegate.close()
     }
 
     companion object {
-        const val ROOTFS_ASSET_NAME = "ubuntu-rootfs-arm64.bin"
+        const val ASSET_FOLDER = "ubuntu"
+        const val BOOTSTRAP_ASSET_NAME = "termux-bootstrap-aarch64.bin"
+        const val TERMUX_PREFIX = "/data/data/com.termux/files/usr"
+        const val TERMUX_HOME = "/data/data/com.termux/files/home"
 
-        private val NEOFETCH_SCRIPT = """
-#!/bin/bash
-OS="ZX Linux 24.04 ARM64"
-ARCH=$(uname -m 2>/dev/null || echo "aarch64")
-KERNEL=$(uname -r 2>/dev/null || echo "6.x-android")
-UP_RAW=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo "60")
-UP_H=$((UP_RAW / 3600))
-UP_M=$(((UP_RAW % 3600) / 60))
-if [ "${'$'}UP_H" -gt 0 ]; then UPTIME="${'$'}{UP_H}h ${'$'}{UP_M}m"; else UPTIME="${'$'}{UP_M}m"; fi
-BASH_VER=$(echo "${'$'}BASH_VERSION" | cut -d'(' -f1)
-MEM_TOTAL=$(awk '/MemTotal/ {printf "%.1fG", ${'$'}2/1048576}' /proc/meminfo 2>/dev/null || echo "N/A")
-MEM_USED=$(awk '/MemTotal/{t=${'$'}2} /MemAvailable/{a=${'$'}2} END{if(t>0) printf "%.1fG", (t-a)/1048576; else print "N/A"}' /proc/meminfo 2>/dev/null)
-DE="ZX Built-in / XFCE"
-command -v xfce4-session >/dev/null 2>&1 && DE="XFCE 4.18"
-
-R="\033[1;31m"
-O="\033[1;38;5;208m"
-W="\033[1;37m"
-G="\033[1;32m"
-N="\033[0m"
-
-printf "${'$'}O  ███████╗██╗  ██╗${'$'}N   ${'$'}WOS:${'$'}N %s\n" "${'$'}OS"
-printf "${'$'}O  ╚══███╔╝╚██╗██╔╝${'$'}N   ${'$'}WArch:${'$'}N %s\n" "${'$'}ARCH"
-printf "${'$'}R    ███╔╝  ╚███╔╝${'$'}N    ${'$'}WKernel:${'$'}N %s\n" "${'$'}KERNEL"
-printf "${'$'}R   ███╔╝   ██╔██╗${'$'}N    ${'$'}WUptime:${'$'}N %s\n" "${'$'}UPTIME"
-printf "${'$'}O  ███████╗██╔╝ ██╗${'$'}N   ${'$'}WShell:${'$'}N bash %s\n" "${'$'}BASH_VER"
-printf "${'$'}O  ╚══════╝╚═╝  ╚═╝${'$'}N   ${'$'}WDE:${'$'}N %s\n" "${'$'}DE"
-printf "   ${'$'}GZX Linux Termux++${'$'}N   ${'$'}WMemory:${'$'}N %s / %s\n" "${'$'}MEM_USED" "${'$'}MEM_TOTAL"
-printf "   ${'$'}WType 'pkg help' for supercharged installs & downloads${'$'}N\n"
+        private val TERMUX_NEOFETCH_SCRIPT = """
+            #!/data/data/com.termux/files/usr/bin/bash
+            echo -e "\033[38;5;208m  ███████╗██╗  ██╗\033[0m  \033[1;37mZX Linux v7.0\033[0m"
+            echo -e "\033[38;5;208m  ╚══███╔╝╚██╗██╔╝\033[0m  \033[38;5;208mEngine:\033[0m Termux ARM64 (Native)"
+            echo -e "\033[38;5;202m    ███╔╝  ╚███╔╝ \033[0m  \033[38;5;208mArch:\033[0m   $(uname -m)"
+            echo -e "\033[38;5;196m   ███╔╝   ██╔██╗ \033[0m  \033[38;5;208mShell:\033[0m  bash ${'$'}{BASH_VERSION%%(*}"
+            echo -e "\033[38;5;196m  ███████╗██╔╝ ██╗\033[0m  \033[38;5;208mCache:\033[0m  /sdcard/ZXLinux/packs"
+            echo -e "\033[38;5;240m  --------------------------------------\033[0m"
+            echo -e "  \033[32mpkg install <name>\033[0m  |  \033[36mzx-pack install media\033[0m"
+            echo -e "  \033[33mzx-pack install deploy\033[0m | \033[35mzx-info\033[0m"
         """.trimIndent() + "\n"
 
-        private val ZX_GET_SCRIPT = """
-#!/bin/bash
-URL="${'$'}1"
-OUT_NAME="${'$'}2"
-if [ -z "${'$'}URL" ]; then
-    echo "Usage: zx-get <url> [filename]"
-    echo "Downloads with resume + progress bar into /home/zx/Downloads"
-    exit 1
-fi
-mkdir -p /home/zx/Downloads
-if [ -n "${'$'}OUT_NAME" ]; then
-    DEST="/home/zx/Downloads/${'$'}OUT_NAME"
-else
-    BASE=$(basename "${'$'}URL" | cut -d'?' -f1)
-    [ -z "${'$'}BASE" ] && BASE="download_$(date +%s)"
-    DEST="/home/zx/Downloads/${'$'}BASE"
-fi
-echo "==> Downloading to ${'$'}DEST ..."
-if command -v curl >/dev/null 2>&1; then
-    curl -fSL -C - --retry 3 --progress-bar "${'$'}URL" -o "${'$'}DEST"
-elif command -v wget >/dev/null 2>&1; then
-    wget -c --show-progress "${'$'}URL" -O "${'$'}DEST"
-else
-    python3 -c "import urllib.request, sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "${'$'}URL" "${'$'}DEST"
-fi
-echo "[OK] Saved: ${'$'}DEST ($(du -h "${'$'}DEST" | cut -f1))"
-        """.trimIndent() + "\n"
+        private val ZX_PACK_SCRIPT = """
+            #!/data/data/com.termux/files/usr/bin/bash
+            set -u
+            PREFIX="/data/data/com.termux/files/usr"
+            SD_PACKS="/sdcard/ZXLinux/packs"
+            BASE_URL="https://github.com/treeklyz-afk/zx-linux/releases/latest/download"
+            CMD="${'$'}{1:-list}"
+            TARGET="${'$'}{2:-}"
 
-        private val ZX_VIDEO_SCRIPT = """
-#!/bin/bash
-URL="${'$'}1"
-MODE="${'$'}{2:-best}"
-if [ -z "${'$'}URL" ]; then
-    echo "Usage: zx-video <url> [best|720|mp3]"
-    echo "Saves downloaded media directly into /home/zx/Downloads (and /sdcard/Download if granted)"
-    exit 1
-fi
-mkdir -p /home/zx/Downloads
-OUT="/home/zx/Downloads/%(title).80s.%(ext)s"
-if ! command -v yt-dlp >/dev/null 2>&1; then
-    echo "==> Installing yt-dlp first..."
-    pkg install yt-dlp
-fi
-case "${'$'}{MODE,,}" in
-    mp3|audio) yt-dlp -x --audio-format mp3 -o "${'$'}OUT" "${'$'}URL" ;;
-    720|hd) yt-dlp -f "bestvideo[height<=720]+bestaudio/best[height<=720]/best" -o "${'$'}OUT" "${'$'}URL" ;;
-    *) yt-dlp -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "${'$'}OUT" "${'$'}URL" || yt-dlp -o "${'$'}OUT" "${'$'}URL" ;;
-esac
-echo "[OK] Saved inside /home/zx/Downloads"
-        """.trimIndent() + "\n"
+            mkdir -p "${'$'}SD_PACKS" "${'$'}PREFIX/etc/zx-packs"
 
-        private val ZX_BG_DL_SCRIPT = """
-#!/bin/bash
-URL="${'$'}1"
-NAME="${'$'}2"
-if [ -z "${'$'}URL" ]; then
-    echo "Usage: zx-bg-dl <url> [filename]"
-    echo "Runs download in background even if you close terminal!"
-    exit 1
-fi
-mkdir -p /home/zx/Downloads
-LOG="/home/zx/Downloads/.zx-dl.log"
-if [[ "${'$'}URL" == *"youtube.com"* || "${'$'}URL" == *"youtu.be"* || "${'$'}URL" == *"instagram.com"* || "${'$'}URL" == *"tiktok.com"* || "${'$'}URL" == *"x.com"* ]]; then
-    nohup zx-video "${'$'}URL" "${'$'}{NAME:-best}" >> "${'$'}LOG" 2>&1 &
-else
-    nohup zx-get "${'$'}URL" "${'$'}NAME" >> "${'$'}LOG" 2>&1 &
-fi
-echo "[BG] Started PID ${'$'}! • Log: ${'$'}LOG"
-        """.trimIndent() + "\n"
-
-        private val SETUP_STORAGE_SCRIPT = """
-#!/bin/bash
-mkdir -p /home/zx/storage
-if [ -d /sdcard ]; then
-    ln -sfn /sdcard /home/zx/storage/shared
-    [ -d /sdcard/Download ] && ln -sfn /sdcard/Download /home/zx/storage/downloads
-    [ -d /sdcard/DCIM ] && ln -sfn /sdcard/DCIM /home/zx/storage/dcim
-    [ -d /sdcard/Movies ] && ln -sfn /sdcard/Movies /home/zx/storage/movies
-    [ -d /sdcard/Music ] && ln -sfn /sdcard/Music /home/zx/storage/music
-    [ -d /sdcard/Pictures ] && ln -sfn /sdcard/Pictures /home/zx/storage/pictures
-    [ -d /sdcard/Documents ] && ln -sfn /sdcard/Documents /home/zx/storage/documents
-    echo "[OK] Phone storage linked at ~/storage/shared (and /sdcard)"
-    echo "Note: Tap 'Phone' inside File Manager if Android asks for All Files Access."
-else
-    echo "[!] /sdcard not mounted yet. Grant All Files Access in File Manager -> Phone."
-fi
-        """.trimIndent() + "\n"
-
-        private val TERMUX_PKG_SCRIPT = """
-#!/bin/bash
-CMD="${'$'}{1:-help}"
-CMD="${'$'}{CMD,,}"
-shift 2>/dev/null || true
-
-fix_apt() {
-    rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock 2>/dev/null || true
-    dpkg --configure -a 2>/dev/null || true
-    if [ ! -s /etc/resolv.conf ]; then
-        printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /etc/resolv.conf
-    fi
-}
-
-expand_aliases() {
-    OUT=()
-    for raw_p in "${'$'}@"; do
-        p="${'$'}{raw_p,,}"
-        case "${'$'}p" in
-            python|python3|py) OUT+=(python3 python3-pip python3-venv python3-requests) ;;
-            node|nodejs|npm) OUT+=(nodejs npm) ;;
-            clang|gcc|c++|g++) OUT+=(build-essential gcc g++) ;;
-            java|jdk|openjdk) OUT+=(openjdk-21-jdk) ;;
-            android|apk) OUT+=(openjdk-21-jdk aapt apksigner gradle zipalign) ;;
-            golang|go) OUT+=(golang-go) ;;
-            rust) OUT+=(rustc cargo) ;;
-            php) OUT+=(php-cli php-curl php-mbstring php-xml) ;;
-            ruby) OUT+=(ruby-full) ;;
-            sqlite) OUT+=(sqlite3) ;;
-            aria2|aria2c) OUT+=(aria2) ;;
-            openssh|ssh) OUT+=(openssh-client) ;;
-            video|media)
-                OUT+=(ffmpeg aria2 python3 python3-pip python3-requests)
-                install_ytdlp ;;
-            yt-dlp|ytdlp|youtube-dl)
-                install_ytdlp
-                continue ;;
-            gallery-dl|streamlink|spotdl|instaloader)
-                if ! command -v pip3 >/dev/null 2>&1; then
-                    fix_apt && apt-get update && apt-get install -y python3-pip
+            install_one() {
+                local id="${'$'}1"
+                local archive="${'$'}SD_PACKS/zx-${'$'}id.tar.xz"
+                if [ -f "${'$'}PREFIX/etc/zx-packs/${'$'}id.installed" ]; then
+                    echo "[OK] ${'$'}id pack is already installed! (Use File Manager or zx-pack force ${'$'}id)"
+                    return 0
                 fi
-                echo "==> Installing ${'$'}p via pip3..."
-                pip3 install -U --break-system-packages "${'$'}p"
-                continue ;;
-            termux-tools|utils) OUT+=(curl wget jq zip unzip nano vim-tiny htop tmux tree file less rsync xz-utils make aria2) ;;
-            *) OUT+=("${'$'}raw_p") ;;
-        esac
-    done
-    echo "${'$'}{OUT[@]}"
-}
+                if [ -f "${'$'}archive" ] && [ -s "${'$'}archive" ]; then
+                    echo "[CACHE] Found ${'$'}archive on SDCard! Installing offline (0 MB download)..."
+                else
+                    echo "[DL] Downloading zx-${'$'}id.tar.xz to ${'$'}SD_PACKS ..."
+                    curl -fL --progress-bar "${'$'}BASE_URL/zx-${'$'}id.tar.xz" -o "${'$'}archive.tmp" || {
+                        rm -f "${'$'}archive.tmp"
+                        echo "[!] Download failed for zx-${'$'}id.tar.xz"
+                        return 1
+                    }
+                    mv -f "${'$'}archive.tmp" "${'$'}archive"
+                fi
+                local work
+                work="$(mktemp -d "${'$'}PREFIX/tmp/zxpack-XXXXXX")"
+                echo "[EXTRACT] Unpacking zx-${'$'}id.tar.xz ..."
+                tar -xJf "${'$'}archive" -C "${'$'}work"
+                chmod +x "${'$'}work/install.sh" 2>/dev/null || true
+                bash "${'$'}work/install.sh"
+                rm -rf "${'$'}work"
+            }
 
-install_ytdlp() {
-    echo "==> Installing yt-dlp (latest standalone ARM64-safe)..."
-    mkdir -p /usr/local/bin
-    if command -v curl >/dev/null 2>&1; then
-        curl -fSL --retry 4 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o /usr/local/bin/yt-dlp && chmod 0755 /usr/local/bin/yt-dlp
-    elif command -v pip3 >/dev/null 2>&1; then
-        pip3 install -U --break-system-packages yt-dlp
-    fi
-    command -v yt-dlp >/dev/null 2>&1 && echo "[OK] yt-dlp ready: $(yt-dlp --version)"
-}
-
-case "${'$'}CMD" in
-    install|i|add)
-        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg install <package...>"; exit 1; }
-        fix_apt
-        PKGS=( $(expand_aliases "${'$'}@") )
-        if [ ${'$'}{#PKGS[@]} -gt 0 ]; then
-            if [ -z "$(ls -A /var/lib/apt/lists 2>/dev/null)" ]; then
-                apt-get update -o Acquire::Retries=5
-            fi
-            echo "==> Installing: ${'$'}{PKGS[*]}"
-            apt-get install -y --fix-missing "${'$'}{PKGS[@]}" || { apt-get update && apt-get install -y --fix-missing "${'$'}{PKGS[@]}"; }
-        fi
-        ;;
-    pip)
-        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg pip <python-pkg...>"; exit 1; }
-        if ! command -v pip3 >/dev/null 2>&1; then
-            fix_apt && apt-get update && apt-get install -y python3-pip
-        fi
-        pip3 install --break-system-packages -U "${'$'}@"
-        ;;
-    npm)
-        [ ${'$'}# -eq 0 ] && { echo "Usage: pkg npm <npm-pkg...>"; exit 1; }
-        if ! command -v npm >/dev/null 2>&1; then
-            fix_apt && apt-get update && apt-get install -y nodejs npm
-        fi
-        npm install -g "${'$'}@"
-        ;;
-    dl|get|download)
-        zx-get "${'$'}@"
-        ;;
-    video|yt|ytdl)
-        zx-video "${'$'}@"
-        ;;
-    bgdl|bg)
-        zx-bg-dl "${'$'}@"
-        ;;
-    clone)
-        [ -z "${'$'}1" ] && { echo "Usage: pkg clone <git-url>"; exit 1; }
-        mkdir -p /home/zx/Projects && cd /home/zx/Projects && git clone "${'$'}@"
-        ;;
-    storage)
-        termux-setup-storage
-        ;;
-    update|up)
-        fix_apt && apt-get update -o Acquire::Retries=5 "${'$'}@"
-        ;;
-    upgrade|ug)
-        fix_apt && apt-get update -o Acquire::Retries=5 && apt-get upgrade -y "${'$'}@"
-        ;;
-    uninstall|remove|rm)
-        echo "Note: You can also uninstall safely inside File Manager -> PKGs!"
-        fix_apt && apt-get remove -y "${'$'}@"
-        ;;
-    search|s)
-        apt-cache search "${'$'}@"
-        ;;
-    show|info)
-        apt-cache show "${'$'}@"
-        ;;
-    list-installed|list)
-        dpkg -l | grep '^ii' | awk '{printf "%-28s %s\n", ${'$'}2, ${'$'}3}'
-        ;;
-    fix|repair)
-        fix_apt
-        echo "nameserver 8.8.8.8" > /etc/resolv.conf
-        echo "nameserver 1.1.1.1" >> /etc/resolv.conf
-        apt-get update && apt-get -f install -y
-        echo "[OK] Package system & DNS repaired!"
-        ;;
-    clean)
-        apt-get clean && apt-get autoremove -y && rm -rf /tmp/* /var/cache/apt/archives/*.deb
-        echo "[OK] Cache cleaned!"
-        ;;
-    *)
-        echo "=== ZX Linux Termux++ Package & Download Manager ==="
-        echo "  pkg install <pkg...>    Install any package (case-insensitive: PKG / pkg!)"
-        echo "  pkg pip <pkg...>        Install Python packages (pip3)"
-        echo "  pkg npm <pkg...>        Install global Node.js packages"
-        echo "  pkg video <url> [mp3]   Download video/audio via yt-dlp + ffmpeg"
-        echo "  pkg dl <url> [name]     Download any file to /home/zx/Downloads"
-        echo "  pkg bgdl <url>          Background download (keeps running!)"
-        echo "  pkg clone <git-url>     Clone repo into /home/zx/Projects"
-        echo "  pkg storage             Link Phone Storage (~/storage/shared)"
-        echo "  pkg fix / clean         Repair dpkg/apt/DNS or free cache"
-        echo "  Aliases: python, node, gcc, java, android, go, rust, php, ffmpeg, yt-dlp, aria2, video, gallery-dl"
-        ;;
-esac
+            case "${'$'}CMD" in
+                install)
+                    case "${'$'}TARGET" in
+                        media|deploy) install_one "${'$'}TARGET" ;;
+                        all) install_one media; install_one deploy ;;
+                        *) echo "Usage: zx-pack install <media|deploy|all>" ;;
+                    esac
+                    ;;
+                force)
+                    rm -f "${'$'}PREFIX/etc/zx-packs/${'$'}TARGET.installed"
+                    install_one "${'$'}TARGET"
+                    ;;
+                status|list|*)
+                    echo "=== ZX Modular Packs (Cached at ${'$'}SD_PACKS) ==="
+                    for p in media deploy; do
+                        st="Not Installed"
+                        [ -f "${'$'}PREFIX/etc/zx-packs/${'$'}p.installed" ] && st="INSTALLED"
+                        cache="no cache"
+                        [ -f "${'$'}SD_PACKS/zx-${'$'}p.tar.xz" ] && cache="SDCard cached"
+                        echo "  - ${'$'}p : ${'$'}st (${'$'}cache)"
+                    done
+                    echo ""
+                    echo "Commands:"
+                    echo "  zx-pack install media    (yt-dlp, ffmpeg, aria2, python)"
+                    echo "  zx-pack install deploy   (cloudflared, gh, git, openssh, python)"
+                    echo "  pkg install <package>    (official Termux repo!)"
+                    ;;
+            esac
         """.trimIndent() + "\n"
 
         private val ZX_INFO_SCRIPT = """
-#!/bin/bash
-echo "=== ZX Linux Environment ==="
-[ -f /etc/os-release ] && grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
-echo "Arch: $(uname -m)"
-echo "Kernel: $(uname -r)"
-echo "Home: ${'$'}HOME"
-echo "Shell: ${'$'}SHELL"
-echo "--- Installed Tools ---"
-for cmd in gcc g++ python3 node java git cmake rustc code-server nano vim curl xfce4-session vncserver; do
-    if command -v "${'$'}cmd" >/dev/null 2>&1; then
-        printf "  [OK] %-14s %s\n" "${'$'}cmd" "$(command -v ${'$'}cmd)"
-    else
-        printf "  [--] %-14s not installed\n" "${'$'}cmd"
-    fi
-done
+            #!/data/data/com.termux/files/usr/bin/bash
+            echo "=== ZX Linux v7.0 (Termux Native ARM64) ==="
+            echo "PREFIX:  /data/data/com.termux/files/usr"
+            echo "HOME:    ${'$'}HOME"
+            echo "PACKS:   /sdcard/ZXLinux/packs"
+            echo "ARCH:    $(uname -m)"
+            echo ""
+            for c in bash pkg apt curl git python3 ffmpeg aria2c yt-dlp cloudflared gh ssh; do
+                if command -v "${'$'}c" >/dev/null 2>&1; then
+                    echo "  [OK] ${'$'}c"
+                else
+                    echo "  [--] ${'$'}c"
+                fi
+            done
         """.trimIndent() + "\n"
 
-        private val ZX_DESKTOP_SCRIPT = """
-#!/bin/bash
-ACTION="${'$'}{1:-status}"
-DISPLAY_NUM=":1"
-VNC_PORT=5901
-NOVNC_PORT=6080
-RES="${'$'}{2:-1280x720}"
+        private val ZX_STORAGE_SCRIPT = """
+            #!/data/data/com.termux/files/usr/bin/bash
+            mkdir -p /sdcard/ZXLinux/packs /sdcard/Download/ZXVideos
+            ln -sfn /sdcard "${'$'}HOME/storage"
+            ln -sfn /sdcard/Download "${'$'}HOME/downloads"
+            echo "[OK] Linked ~/storage -> /sdcard & ~/downloads -> /sdcard/Download"
+        """.trimIndent() + "\n"
 
-case "${'$'}ACTION" in
-  start)
-    if ! command -v vncserver >/dev/null 2>&1 || ! command -v xfce4-session >/dev/null 2>&1; then
-      echo "DESKTOP_NOT_INSTALLED"
-      exit 2
-    fi
-    mkdir -p /home/zx/.vnc
-    if [ ! -f /home/zx/.vnc/xstartup ]; then
-      cat > /home/zx/.vnc/xstartup <<'EOF'
-#!/bin/sh
-unset SESSION_MANAGER
-unset DBUS_SESSION_BUS_ADDRESS
-export XKL_XMODMAP_DISABLE=1
-exec startxfce4
-EOF
-      chmod +x /home/zx/.vnc/xstartup
-    fi
-    vncserver -kill "${'$'}DISPLAY_NUM" >/dev/null 2>&1 || true
-    vncserver "${'$'}DISPLAY_NUM" -geometry "${'$'}RES" -depth 24 -SecurityTypes None -localhost yes
-    if command -v websockify >/dev/null 2>&1; then
-      NOVNC_DIR="/usr/share/novnc"
-      pkill -f "websockify.*${'$'}NOVNC_PORT" >/dev/null 2>&1 || true
-      nohup websockify --web="${'$'}NOVNC_DIR" "127.0.0.1:${'$'}NOVNC_PORT" "127.0.0.1:${'$'}VNC_PORT" >/tmp/novnc.log 2>&1 &
-    fi
-    echo "DESKTOP_STARTED:http://127.0.0.1:${'$'}NOVNC_PORT/vnc.html?autoconnect=true&resize=scale"
-    ;;
-  stop)
-    command -v vncserver >/dev/null 2>&1 && vncserver -kill "${'$'}DISPLAY_NUM" >/dev/null 2>&1 || true
-    pkill -f "websockify.*${'$'}NOVNC_PORT" >/dev/null 2>&1 || true
-    echo "DESKTOP_STOPPED"
-    ;;
-  status)
-    if command -v vncserver >/dev/null 2>&1 && command -v xfce4-session >/dev/null 2>&1; then
-      echo "X11_INSTALLED"
-    else
-      echo "X11_MISSING"
-    fi
-    ;;
-esac
+        private val TERMUX_BASHRC = """
+            export PREFIX="/data/data/com.termux/files/usr"
+            export TMPDIR="${'$'}PREFIX/tmp"
+            export PATH="${'$'}PREFIX/bin:/system/bin"
+            export TERM="xterm-256color"
+            export LANG="en_US.UTF-8"
+            alias PKG='pkg'
+            alias Pkg='pkg'
+            alias APT='apt'
+            alias ll='ls -lah --color=auto'
+            alias ls='ls --color=auto'
+            alias cls='clear'
+            alias media='zx-pack install media'
+            alias deploy='zx-pack install deploy'
+            PS1='\[\033[1;38;5;208m\]zx@termux\[\033[0m\]:\[\033[1;36m\]\w\[\033[0m\]\[\033[1;31m\]\$\[\033[0m\] '
         """.trimIndent() + "\n"
     }
 }

@@ -31,9 +31,8 @@ class UbuntuEngine(
     private val lineIdGen = AtomicLong(1L)
 
     val shellOptions = listOf(
-        ShellOption("ubuntu_bash", "ZX Shell (bash)", "/bin/bash", asRoot = false),
-        ShellOption("ubuntu_sh", "POSIX Shell (sh)", "/bin/sh", asRoot = false),
-        ShellOption("ubuntu_root", "ZX Root Shell (#)", "/bin/bash", asRoot = true)
+        ShellOption("termux_bash", "Termux Shell (bash)", "/data/data/com.termux/files/usr/bin/bash", asRoot = false),
+        ShellOption("termux_sh", "POSIX Shell (sh)", "/data/data/com.termux/files/usr/bin/sh", asRoot = false)
     )
 
     private val _selectedShell = MutableStateFlow(
@@ -72,58 +71,60 @@ class UbuntuEngine(
     private var activeWriter: BufferedWriter? = null
 
     private fun buildProotCommand(
-        shellPath: String = "/bin/bash",
+        shellPath: String = "/data/data/com.termux/files/usr/bin/bash",
         command: String? = null,
-        workingDir: String = "/home/zx",
-        asRoot: Boolean = true
+        workingDir: String = "/data/data/com.termux/files/home",
+        asRoot: Boolean = false
     ): ProcessBuilder {
         bootstrap.prootTmpDir.mkdirs()
-        val effectiveHome = if (asRoot) "/root" else "/home/zx"
-        val effectiveUser = if (asRoot) "root" else "zx"
+        val tPrefix = UbuntuBootstrap.TERMUX_PREFIX
+        val tHome = UbuntuBootstrap.TERMUX_HOME
+        val resolvedShell = when {
+            shellPath == "/bin/bash" || shellPath == "/usr/bin/bash" -> "$tPrefix/bin/bash"
+            shellPath == "/bin/sh" || shellPath == "/usr/bin/sh" -> "$tPrefix/bin/sh"
+            shellPath.startsWith(tPrefix) -> shellPath
+            else -> "$tPrefix/bin/bash"
+        }
+        val resolvedWd = if (workingDir == "/home/zx") tHome else workingDir
 
         val cmd = mutableListOf(
             bootstrap.prootBinary.absolutePath,
             "--link2symlink",
-            "-0",
-            "-r", bootstrap.rootfsDir.absolutePath,
-            "-b", "/dev",
-            "-b", "/proc",
-            "-b", "/sys",
-            "-b", "${File(bootstrap.rootfsDir, "tmp").absolutePath}:/dev/shm",
-            "-w", workingDir
+            "-b", "${bootstrap.rootfsDir.absolutePath}:$tPrefix",
+            "-b", "${bootstrap.homeDir.absolutePath}:$tHome",
+            "-b", "${bootstrap.homeDir.absolutePath}:/home/zx",
+            "-w", resolvedWd
         )
 
         val sdcard = File("/sdcard")
-        if (sdcard.exists() && sdcard.isDirectory && sdcard.listFiles() != null) {
+        if (sdcard.exists() && sdcard.isDirectory) {
             cmd.addAll(listOf("-b", "/sdcard:/sdcard"))
         }
 
         val envArgs = listOf(
-            "/usr/bin/env", "-i",
-            "HOME=$effectiveHome",
-            "USER=$effectiveUser",
-            "LOGNAME=$effectiveUser",
-            "SHELL=$shellPath",
+            "$tPrefix/bin/env", "-i",
+            "PREFIX=$tPrefix",
+            "HOME=$tHome",
+            "SHELL=$resolvedShell",
             "TERM=xterm-256color",
-            "LANG=C.UTF-8",
-            "LC_ALL=C.UTF-8",
-            "TMPDIR=/tmp",
-            "XDG_RUNTIME_DIR=/tmp",
-            "DISPLAY=:1",
-            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG=en_US.UTF-8",
+            "TMPDIR=$tPrefix/tmp",
+            "LD_LIBRARY_PATH=$tPrefix/lib",
+            "PATH=$tPrefix/bin:/system/bin",
+            "ZX_SDCARD=/sdcard/ZXLinux",
             "DEBIAN_FRONTEND=noninteractive"
         )
         cmd.addAll(envArgs)
 
         if (command != null) {
-            cmd.addAll(listOf(shellPath, "-c", command))
+            cmd.addAll(listOf(resolvedShell, "-c", command))
         } else {
-            cmd.addAll(listOf(shellPath, "-i"))
+            cmd.addAll(listOf(resolvedShell, "-l"))
         }
 
         return ProcessBuilder(cmd).apply {
             redirectErrorStream(true)
-            directory(bootstrap.rootfsDir)
+            directory(bootstrap.homeDir)
             environment().apply {
                 put("LD_LIBRARY_PATH", bootstrap.nativeLibDir.absolutePath)
                 put("PROOT_LOADER", bootstrap.prootLoader.absolutePath)
@@ -690,56 +691,134 @@ class UbuntuEngine(
     companion object {
         fun defaultToolCatalog(): List<ToolItem> = listOf(
             ToolItem(
-                id = "gcc",
-                name = "GCC / G++",
-                subtitle = "C / C++ Compiler",
-                category = ToolCategory.LANGUAGES,
-                binaryCheck = "gcc",
-                versionCmd = "gcc --version",
-                installCmd = "apt-get update && apt-get install -y build-essential gcc g++",
-                removeCmd = "apt-get remove -y gcc g++",
-                colorHex = 0xFF3B82F6,
-                shortBadge = "C++",
-                sizeHint = "~180 MB"
-            ),
-            ToolItem(
                 id = "python3",
-                name = "Python 3",
-                subtitle = "Python 3.12, pip & venv",
+                name = "Python",
+                subtitle = "Python 3.14, pip & scripts",
                 category = ToolCategory.LANGUAGES,
                 binaryCheck = "python3",
                 versionCmd = "python3 --version",
-                installCmd = "apt-get update && apt-get install -y python3 python3-pip python3-venv",
-                removeCmd = "apt-get remove -y python3 python3-pip",
+                installCmd = "pkg update -y && pkg install -y python",
+                removeCmd = "pkg uninstall -y python",
                 colorHex = 0xFFFACC15,
                 shortBadge = "PY",
-                sizeHint = "~45 MB"
+                sizeHint = "~15 MB"
+            ),
+            ToolItem(
+                id = "ffmpeg",
+                name = "FFmpeg",
+                subtitle = "Video & Audio Rendering Engine",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "ffmpeg",
+                versionCmd = "ffmpeg -version",
+                installCmd = "pkg update -y && pkg install -y ffmpeg",
+                removeCmd = "pkg uninstall -y ffmpeg",
+                colorHex = 0xFF22C55E,
+                shortBadge = "FF",
+                sizeHint = "~12 MB"
+            ),
+            ToolItem(
+                id = "ytdlp",
+                name = "yt-dlp",
+                subtitle = "YouTube, IG & TikTok Downloader",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "yt-dlp",
+                versionCmd = "yt-dlp --version",
+                installCmd = "zx-pack install media",
+                removeCmd = "rm -f /data/data/com.termux/files/usr/bin/yt-dlp /data/data/com.termux/files/usr/share/zx-media/yt-dlp.pyz",
+                colorHex = 0xFFEF4444,
+                shortBadge = "YT",
+                sizeHint = "~3 MB"
+            ),
+            ToolItem(
+                id = "aria2",
+                name = "Aria2",
+                subtitle = "Fast Multi-Thread Downloader",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "aria2c",
+                versionCmd = "aria2c --version",
+                installCmd = "pkg update -y && pkg install -y aria2",
+                removeCmd = "pkg uninstall -y aria2",
+                colorHex = 0xFF38BDF8,
+                shortBadge = "DL",
+                sizeHint = "~1 MB"
+            ),
+            ToolItem(
+                id = "cloudflared",
+                name = "Cloudflared",
+                subtitle = "Public HTTPS Tunnel for Localhost",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "cloudflared",
+                versionCmd = "cloudflared --version",
+                installCmd = "pkg update -y && pkg install -y cloudflared",
+                removeCmd = "pkg uninstall -y cloudflared",
+                colorHex = 0xFFF97316,
+                shortBadge = "CF",
+                sizeHint = "~7 MB"
+            ),
+            ToolItem(
+                id = "gh",
+                name = "GitHub CLI (gh)",
+                subtitle = "Manage Repos, Releases & Actions",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "gh",
+                versionCmd = "gh --version",
+                installCmd = "pkg update -y && pkg install -y gh",
+                removeCmd = "pkg uninstall -y gh",
+                colorHex = 0xFFE2E8F0,
+                shortBadge = "GH",
+                sizeHint = "~10 MB"
+            ),
+            ToolItem(
+                id = "git",
+                name = "Git",
+                subtitle = "Version Control & Repo Clone",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "git",
+                versionCmd = "git --version",
+                installCmd = "pkg update -y && pkg install -y git",
+                removeCmd = "pkg uninstall -y git",
+                colorHex = 0xFFF97316,
+                shortBadge = "GT",
+                sizeHint = "~5 MB"
+            ),
+            ToolItem(
+                id = "openssh",
+                name = "OpenSSH",
+                subtitle = "SSH Client, Server & SCP",
+                category = ToolCategory.DEV_TOOLS,
+                binaryCheck = "ssh",
+                versionCmd = "ssh -V",
+                installCmd = "pkg update -y && pkg install -y openssh",
+                removeCmd = "pkg uninstall -y openssh",
+                colorHex = 0xFF14B8A6,
+                shortBadge = "SS",
+                sizeHint = "~1 MB"
             ),
             ToolItem(
                 id = "node",
-                name = "Node.js",
+                name = "Node.js LTS",
                 subtitle = "JavaScript Runtime & npm",
                 category = ToolCategory.LANGUAGES,
                 binaryCheck = "node",
                 versionCmd = "node --version",
-                installCmd = "apt-get update && apt-get install -y nodejs npm",
-                removeCmd = "apt-get remove -y nodejs npm",
+                installCmd = "pkg update -y && pkg install -y nodejs-lts",
+                removeCmd = "pkg uninstall -y nodejs-lts",
                 colorHex = 0xFF22C55E,
                 shortBadge = "JS",
-                sizeHint = "~55 MB"
+                sizeHint = "~10 MB"
             ),
             ToolItem(
-                id = "java",
-                name = "Java 21",
-                subtitle = "OpenJDK Development Kit",
+                id = "gcc",
+                name = "Clang (C / C++)",
+                subtitle = "Termux Native C/C++ Compiler",
                 category = ToolCategory.LANGUAGES,
-                binaryCheck = "java",
-                versionCmd = "java -version",
-                installCmd = "apt-get update && apt-get install -y openjdk-21-jdk",
-                removeCmd = "apt-get remove -y openjdk-21-jdk",
-                colorHex = 0xFFF97316,
-                shortBadge = "JVM",
-                sizeHint = "~320 MB"
+                binaryCheck = "clang",
+                versionCmd = "clang --version",
+                installCmd = "pkg update -y && pkg install -y clang make",
+                removeCmd = "pkg uninstall -y clang make",
+                colorHex = 0xFF3B82F6,
+                shortBadge = "C++",
+                sizeHint = "~45 MB"
             ),
             ToolItem(
                 id = "golang",
@@ -748,232 +827,50 @@ class UbuntuEngine(
                 category = ToolCategory.LANGUAGES,
                 binaryCheck = "go",
                 versionCmd = "go version",
-                installCmd = "apt-get update && apt-get install -y golang-go",
-                removeCmd = "apt-get remove -y golang-go",
+                installCmd = "pkg update -y && pkg install -y golang",
+                removeCmd = "pkg uninstall -y golang",
                 colorHex = 0xFF06B6D4,
                 shortBadge = "GO",
-                sizeHint = "~240 MB"
+                sizeHint = "~65 MB"
             ),
             ToolItem(
                 id = "php",
                 name = "PHP CLI",
-                subtitle = "PHP Server & Extensions",
+                subtitle = "Web Scripting & Local Server",
                 category = ToolCategory.LANGUAGES,
                 binaryCheck = "php",
                 versionCmd = "php -v",
-                installCmd = "apt-get update && apt-get install -y php-cli php-curl php-mbstring",
-                removeCmd = "apt-get remove -y php-cli",
-                colorHex = 0xFF818CF8,
-                shortBadge = "PHP",
-                sizeHint = "~35 MB"
-            ),
-            ToolItem(
-                id = "android_kit",
-                name = "Android Build Kit",
-                subtitle = "OpenJDK, aapt, apksigner & gradle",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "apksigner",
-                versionCmd = "apksigner --version",
-                installCmd = "apt-get update && apt-get install -y openjdk-21-jdk aapt apksigner gradle zipalign",
-                removeCmd = "apt-get remove -y aapt apksigner gradle zipalign",
-                colorHex = 0xFF10B981,
-                shortBadge = "APK",
-                sizeHint = "~380 MB"
-            ),
-            ToolItem(
-                id = "termux_core",
-                name = "Termux Core Utils",
-                subtitle = "curl, wget, jq, zip, unzip, ssh",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "jq",
-                versionCmd = "jq --version",
-                installCmd = "apt-get update && apt-get install -y curl wget jq zip unzip openssh-client nano vim-tiny htop tmux",
-                removeCmd = "apt-get remove -y jq htop tmux",
-                colorHex = 0xFFEF4444,
-                shortBadge = "TX",
-                sizeHint = "~28 MB"
-            ),
-            ToolItem(
-                id = "ytdlp",
-                name = "yt-dlp",
-                subtitle = "YouTube, IG, TikTok Video Downloader",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "yt-dlp",
-                versionCmd = "yt-dlp --version",
-                installCmd = "mkdir -p /usr/local/bin && curl -fSL --retry 5 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && chmod 0755 /usr/local/bin/yt-dlp",
-                removeCmd = "rm -f /usr/local/bin/yt-dlp",
-                colorHex = 0xFFEF4444,
-                shortBadge = "YT",
-                sizeHint = "~3 MB"
-            ),
-            ToolItem(
-                id = "aria2",
-                name = "aria2c",
-                subtitle = "Fast Multi-Thread Downloader",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "aria2c",
-                versionCmd = "aria2c --version",
-                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing aria2",
-                removeCmd = "apt-get remove -y aria2",
-                colorHex = 0xFF06B6D4,
-                shortBadge = "DL",
-                sizeHint = "~4 MB"
-            ),
-            ToolItem(
-                id = "ffmpeg",
-                name = "FFmpeg",
-                subtitle = "Video / Audio Processing",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "ffmpeg",
-                versionCmd = "ffmpeg -version",
-                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing ffmpeg",
-                removeCmd = "apt-get remove -y ffmpeg",
-                colorHex = 0xFF22C55E,
-                shortBadge = "FF",
-                sizeHint = "~120 MB"
-            ),
-            ToolItem(
-                id = "blender",
-                name = "Blender 3D",
-                subtitle = "3D Characters, Scenes & Rendering",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "blender",
-                versionCmd = "blender --version",
-                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing blender python3-pil",
-                removeCmd = "apt-get remove -y blender blender-data",
-                colorHex = 0xFFF97316,
-                shortBadge = "3D",
-                sizeHint = "~248 MB"
-            ),
-            ToolItem(
-                id = "whisper",
-                name = "Whisper AI",
-                subtitle = "Voice-to-Text SRT Captions",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "whisper",
-                versionCmd = "whisper --help",
-                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing python3-pip ffmpeg && pip3 install --break-system-packages -U openai-whisper",
-                removeCmd = "pip3 uninstall -y --break-system-packages openai-whisper",
+                installCmd = "pkg update -y && pkg install -y php",
+                removeCmd = "pkg uninstall -y php",
                 colorHex = 0xFF8B5CF6,
-                shortBadge = "AI",
-                sizeHint = "~160 MB"
-            ),
-            ToolItem(
-                id = "wifi_audit",
-                name = "WiFi Audit Tools",
-                subtitle = "Airgorah deps: iw, ip, macchanger, crunch",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "iw",
-                versionCmd = "iw --version",
-                installCmd = "apt-get update -o Acquire::Retries=5 && apt-get install -y --fix-missing iw iproute2 macchanger crunch wireless-tools",
-                removeCmd = "apt-get remove -y iw macchanger crunch wireless-tools",
-                colorHex = 0xFF06B6D4,
-                shortBadge = "WF",
-                sizeHint = "~3 MB"
+                shortBadge = "PH",
+                sizeHint = "~10 MB"
             ),
             ToolItem(
                 id = "sqlite",
-                name = "SQLite3",
-                subtitle = "Embedded SQL Database",
+                name = "SQLite",
+                subtitle = "Lightweight SQL Database",
                 category = ToolCategory.DEV_TOOLS,
                 binaryCheck = "sqlite3",
                 versionCmd = "sqlite3 --version",
-                installCmd = "apt-get update && apt-get install -y sqlite3",
-                removeCmd = "apt-get remove -y sqlite3",
+                installCmd = "pkg update -y && pkg install -y sqlite",
+                removeCmd = "pkg uninstall -y sqlite",
                 colorHex = 0xFF38BDF8,
-                shortBadge = "SQL",
-                sizeHint = "~6 MB"
-            ),
-            ToolItem(
-                id = "cloudflared",
-                name = "Cloudflared",
-                subtitle = "Localhost Public Tunnel",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "cloudflared",
-                versionCmd = "cloudflared --version",
-                installCmd = "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared",
-                removeCmd = "rm -f /usr/local/bin/cloudflared",
-                colorHex = 0xFFF97316,
-                shortBadge = "CF",
-                sizeHint = "~38 MB"
-            ),
-            ToolItem(
-                id = "git",
-                name = "Git",
-                subtitle = "Version Control System",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "git",
-                versionCmd = "git --version",
-                installCmd = "apt-get update && apt-get install -y git",
-                removeCmd = "apt-get remove -y git",
-                colorHex = 0xFFEF4444,
-                shortBadge = "GIT",
-                sizeHint = "~18 MB"
-            ),
-            ToolItem(
-                id = "vscode",
-                name = "VS Code",
-                subtitle = "code-server Web IDE",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "code-server",
-                versionCmd = "code-server --version",
-                installCmd = "apt-get update && apt-get install -y curl && curl -fsSL https://code-server.dev/install.sh | sh",
-                removeCmd = "apt-get remove -y code-server || rm -f /usr/bin/code-server",
-                colorHex = 0xFF0EA5E9,
-                shortBadge = "VS",
-                sizeHint = "~95 MB"
-            ),
-            ToolItem(
-                id = "cmake",
-                name = "CMake & Make",
-                subtitle = "Native Build System",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "cmake",
-                versionCmd = "cmake --version",
-                installCmd = "apt-get update && apt-get install -y cmake make ninja-build",
-                removeCmd = "apt-get remove -y cmake ninja-build",
-                colorHex = 0xFFA855F7,
-                shortBadge = "MK",
-                sizeHint = "~40 MB"
-            ),
-            ToolItem(
-                id = "rust",
-                name = "Rust",
-                subtitle = "rustc & cargo toolchain",
-                category = ToolCategory.LANGUAGES,
-                binaryCheck = "rustc",
-                versionCmd = "rustc --version",
-                installCmd = "apt-get update && apt-get install -y rustc cargo",
-                removeCmd = "apt-get remove -y rustc cargo",
-                colorHex = 0xFFFB923C,
-                shortBadge = "RS",
-                sizeHint = "~450 MB"
+                shortBadge = "DB",
+                sizeHint = "~1 MB"
             ),
             ToolItem(
                 id = "nano",
                 name = "Nano & Vim",
-                subtitle = "Terminal Code Editors",
+                subtitle = "Terminal Text Editors",
                 category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "vim",
-                versionCmd = "vim --version",
-                installCmd = "apt-get update && apt-get install -y nano vim",
-                removeCmd = "apt-get remove -y nano vim",
+                binaryCheck = "nano",
+                versionCmd = "nano --version",
+                installCmd = "pkg update -y && pkg install -y nano vim",
+                removeCmd = "pkg uninstall -y nano vim",
                 colorHex = 0xFF14B8A6,
                 shortBadge = "ED",
-                sizeHint = "~15 MB"
-            ),
-            ToolItem(
-                id = "xfce",
-                name = "XFCE4 Desktop",
-                subtitle = "Full X11 + TigerVNC + noVNC",
-                category = ToolCategory.DEV_TOOLS,
-                binaryCheck = "xfce4-session",
-                versionCmd = "xfce4-session --version",
-                installCmd = "apt-get update && apt-get install -y xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify dbus-x11",
-                removeCmd = "apt-get remove -y xfce4 tigervnc-standalone-server novnc",
-                colorHex = 0xFF6366F1,
-                shortBadge = "DE",
-                sizeHint = "~380 MB"
+                sizeHint = "~4 MB"
             )
         )
     }

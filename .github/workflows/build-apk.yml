@@ -1,23 +1,12 @@
-name: Build ZX Linux APK & zx1.tar Mega Pack
+name: Build ZX Linux v7.0 (Termux Native & Modular Packs)
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
-      bundle_mode:
-        description: "Ubuntu rootfs bundle mode"
-        required: false
-        default: "standard"
-        type: choice
-        options:
-          - standard
-          - minimal
       publish_release:
-        description: "Publish GitHub Release with APK & zx1.tar attached"
+        description: "Publish GitHub Release with APK, modular packs & manifest.json"
         required: false
         default: true
         type: boolean
@@ -27,7 +16,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v6.5.0 APK + zx1.tar (Airgorah WiFi Connect & Floating Video DL)
+    name: Build v7.0.0 APK + Media/Deploy Packs + manifest.json
     runs-on: ubuntu-latest
 
     steps:
@@ -45,120 +34,100 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Install native bundling tools (patchelf, binutils-aarch64, xz-utils, jq)
+      - name: Install native bundling tools (patchelf, xz-utils, jq)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils binutils-aarch64-linux-gnu
+          sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils
 
-      - name: Download & bundle ZX Linux ARM64 Core + PRoot
+      - name: Prepare official Termux ARM64 bootstrap & PRoot prefix-binder
         env:
-          BUNDLE_MODE: ${{ inputs.bundle_mode || 'standard' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          chmod +x scripts/prepare-assets.sh scripts/build-zx1-pack.sh
-          bash scripts/prepare-assets.sh "$BUNDLE_MODE"
+          chmod +x scripts/prepare-assets.sh scripts/build-modular-packs.sh
+          bash scripts/prepare-assets.sh
 
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Build zx1.tar v6.5.0 Hot-Update Mega Pack (Airgorah + yt-dlp + ffmpeg + VS Code + deps)
+      - name: Build modular Termux packs (zx-media.tar.xz, zx-deploy.tar.xz, manifest.json)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          bash scripts/build-zx1-pack.sh dist/zx1.tar
+          bash scripts/build-modular-packs.sh dist
 
-      - name: Inspect & verify built APK & zx1.tar
+      - name: Inspect & verify APK, modular packs & manifest.json
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v6.5.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v7.0.0.apk"
           ls -lh dist/
           python3 - <<'PY'
-          import zipfile, gzip, io, json, tarfile
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v6.5.0.apk") as z:
-              names_apk = set(z.namelist())
-              assert "assets/airgorah/zx-airgorah" in names_apk, "Missing zx-airgorah CLI inside APK!"
-              data = z.read("assets/ubuntu/ubuntu-rootfs-arm64.bin")
-              magic = data[:2].hex()
-              print("Rootfs Size:", len(data), "bytes | Magic:", magic)
-              assert magic == "1f8b", f"Expected gzip magic 1f8b, got {magic}"
-              with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
-                  with tarfile.open(fileobj=gz, mode="r|*") as tar:
-                      names = set()
-                      for m in tar:
-                          names.add(m.name.lstrip("./"))
-                          if len(names) > 20000:
-                              break
-              for req in ["etc/os-release", "usr/bin/bash", "usr/bin/env"]:
-                  assert req in names, f"Missing {req} inside bundled core rootfs!"
+          import json, tarfile, zipfile
 
-          with open("dist/zx1.tar", "rb") as f:
-              zx_magic = f.read(6).hex()
-          print("zx1.tar Magic:", zx_magic)
-          assert zx_magic == "fd377a585a00", f"Expected XZ magic fd377a585a00, got {zx_magic}"
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v7.0.0.apk") as z:
+              names = set(z.namelist())
+              assert "assets/ubuntu/termux-bootstrap-aarch64.bin" in names, "Missing Termux bootstrap inside APK!"
+              assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names, "Old Ubuntu rootfs must NOT be bundled!"
+              assert "assets/airgorah/zx-airgorah" in names, "Missing zx-airgorah CLI!"
+              boot = z.read("assets/ubuntu/termux-bootstrap-aarch64.bin")
+              assert boot[:4].hex() == "504b0304", f"Expected ZIP magic 504b0304, got {boot[:4].hex()}"
+              print(f"APK Termux bootstrap OK! size={len(boot)} bytes")
 
-          with tarfile.open("dist/zx1.tar", "r:xz") as zx:
-              members = zx.getnames()
-              has_cs = any("code-server/bin/code-server" in m for m in members)
-              has_cf = any("usr/local/bin/cloudflared" in m for m in members)
-              has_gh = any("usr/local/bin/gh" in m for m in members)
-              has_yt = any("usr/local/bin/yt-dlp" in m for m in members)
-              has_ff = any("usr/local/bin/ffmpeg" in m for m in members)
-              has_st = any("usr/local/bin/zx-studio" in m for m in members)
-              has_hf = any("usr/local/bin/zx-hyperframes" in m for m in members)
-              has_wh = any("usr/local/bin/zx-whisper" in m for m in members)
-              has_wf = any("usr/local/bin/zx-workflow" in m for m in members)
-              has_ag_bin = any("usr/local/bin/airgorah-agent" in m for m in members)
-              has_ag_cli = any("usr/local/bin/zx-airgorah" in m for m in members)
-              has_inst = any("install-zx1.sh" in m for m in members)
-              deb_count = sum(1 for m in members if m.endswith(".deb"))
-              assert has_cs and has_cf and has_yt and has_st and has_hf and has_wh and has_wf and has_ag_bin and has_ag_cli and has_inst, "Missing required tool inside zx1.tar!"
-              assert deb_count >= 20, f"Expected >=20 ARM64 .deb packages, got {deb_count}"
+          for pack in ("zx-media.tar.xz", "zx-deploy.tar.xz"):
+              path = f"dist/{pack}"
+              with open(path, "rb") as f:
+                  magic = f.read(6).hex()
+              assert magic == "fd377a585a00", f"{pack} bad XZ magic: {magic}"
+              with tarfile.open(path, "r:xz") as t:
+                  members = t.getnames()
+                  debs = sum(1 for m in members if m.endswith(".deb"))
+                  has_inst = any(m.endswith("install.sh") for m in members)
+                  assert has_inst and debs >= 1, f"{pack} missing install.sh or debs ({debs})"
+                  print(f"{pack} OK! magic={magic} debs={debs} members={len(members)}")
 
-              mj_name = "./manifest.json" if "./manifest.json" in members else ("manifest.json" if "manifest.json" in members else None)
-              assert mj_name is not None, "Missing hot-update manifest.json in zx1.tar!"
-              mj = json.loads(zx.extractfile(mj_name).read().decode("utf-8"))
-              assert isinstance(mj.get("modules"), list) and len(mj["modules"]) >= 11, f"Expected >=11 modules, got {len(mj.get('modules', []))}"
-              print(f"manifest.json OK! version={mj.get('version')} unpacked_mb={mj.get('unpacked_mb')} modules={len(mj['modules'])}")
-              print(f"zx1.tar v6.5.0 verified OK! airgorah-agent={has_ag_bin} zx-airgorah={has_ag_cli} code-server={has_cs} gh={has_gh} cloudflared={has_cf} yt-dlp={has_yt} ffmpeg={has_ff} hf={has_hf} whisper={has_wh} wf={has_wf} debs={deb_count}")
-              manifest = zx.extractfile("./manifest.txt") if "./manifest.txt" in members else zx.extractfile("manifest.txt")
-              if manifest:
-                  print(manifest.read().decode("utf-8", errors="ignore"))
+          mj = json.loads(open("dist/manifest.json").read())
+          assert mj["engine"] == "termux-aarch64"
+          assert "maintenance" in mj and "features" in mj and "packs" in mj
+          assert len(mj["packs"]) == 2
+          print(f"manifest.json OK! version={mj['version']} engine={mj['engine']} packs={[p['id'] for p in mj['packs']]}")
           PY
 
-      - name: Upload APK & zx1.tar Artifacts
+      - name: Upload APK, Packs & manifest.json Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v6.5.0-Bundle
+          name: ZX-Linux-v7.0.0-Termux-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v6.5.0.apk
-            dist/zx1.tar
+            dist/ZX-Linux-ARM64-v7.0.0.apk
+            dist/zx-media.tar.xz
+            dist/zx-deploy.tar.xz
+            dist/manifest.json
           retention-days: 30
 
       - name: Publish GitHub Release (latest)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.5.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v6.5.0 (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v7.0.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v7.0.0 — Termux Native (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v6.5.0 — Airgorah WiFi Connect Fix & Floating Video Downloader
+            ## ZX Linux v7.0.0 — Pure Termux ARM64 Edition
 
             ### Assets
-            - **`ZX-Linux-ARM64-v6.5.0.apk`** — Compact APK (~47 MB) with fixed responsive **Airgorah WiFi Connect**, new **Floating Video Downloader Overlay Service** (YouTube/Instagram/TikTok/Browsers → `/sdcard/Download/ZXVideos/`), and embedded ZX Linux ARM64 Core.
-            - **`zx1.tar`** — Hot-updateable XZ-compressed ARM64 Mega-Pack (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python3-pil`, `airgorah-agent` v0.9.0, `iw`, `iproute2`, `macchanger`, `crunch`, `Real VS Code`, `gh`, `cloudflared`, and all CLI dependencies kept intact!).
+            - **`ZX-Linux-ARM64-v7.0.0.apk`** — Lightweight APK with official **Termux ARM64 bootstrap** bundled offline (ZERO Ubuntu bloat!).
+            - **`zx-media.tar.xz`** — Modular **Media Tools Pack** (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python`).
+            - **`zx-deploy.tar.xz`** — Modular **Deploy Tools Pack** (`cloudflared`, `gh`, `git`, `openssh`, `python`).
+            - **`manifest.json`** — Real-time remote config (Maintenance Mode, Feature Flags, Announcement Banner, Update Prompt & SHA-256 pack catalog).
 
             ### Highlights
-            - **Airgorah UI & WiFi Connect Fixed**:
-              - No more clipped tabs (`Scan`, `Interfaces`, `Engine`, `Report`) or broken `Securit / y:` wrapping in dialogs at large font sizes!
-              - Real **Connect / Disconnect** buttons (`WifiNetworkSpecifier` + `WifiNetworkSuggestion` on Android 10+, legacy `WifiConfiguration` on Android 8–9) + **CONNECTED** badge + 1-tap **System WiFi Settings** panel.
-            - **Floating Video Downloader Service**:
-              - Toggle **Floating Download Icon** ON → draggable Flame button floats over **YouTube / Instagram / TikTok / browsers** (with optional Accessibility auto-detect) + **Share → ZX Video Downloader** support!
-              - Tap icon → translucent bottom sheet reads URL & calls real `yt-dlp -J` to show all available **formats & resolutions** (`Best MP4`, `1080p`, `720p`, `480p`, `360p`, `MP3`, `M4A`).
-              - Downloads directly to **`/sdcard/Download/ZXVideos/`** with live % notification + `MediaScanner` indexing so videos appear immediately in Gallery!
-            - **3D Studio UI Removed (Dependencies Preserved)**:
-              - Removed `ZX Studio • 3D Video` launcher cards from Home & Desktop for a cleaner workspace while keeping `python3-pil`, `ffmpeg`, `zx-hyperframes`, `zx-whisper`, `zx-blender`, and `zx-workflow` dependencies inside `zx1.tar` & Toolchain.
+            - **Ubuntu Replaced with Pure Termux ARM64**: Runs official `pkg install ...`, `apt`, `bash`, `python`, `nodejs-lts`, `ffmpeg`, `git`, `cloudflared`, `gh` natively!
+            - **Reinstall-Proof SDCard Cache**: Packs save to **`/sdcard/ZXLinux/packs/`** so even after uninstalling & reinstalling the app, cached packs install offline with **0 MB re-download**!
+            - **Clean Terminal CLI (`zx-pack`)**: `zx-pack install media`, `zx-pack install deploy`, `zx-pack status`, or normal `pkg install <name>`!
+            - **YouTube Thumbnail Home UI**: Modern 16:9 thumbnail-style tool cards, **Desktop system removed**, and **Drawer menu locked** (`gesturesEnabled = false` — opens strictly on Menu tap!).
+            - **Real-Time Maintenance Mode & Remote Config**: Flip `maintenance.enabled = true` in Release `manifest.json` anytime without rebuilding the APK!
           files: |
-            dist/ZX-Linux-ARM64-v6.5.0.apk
-            dist/zx1.tar
+            dist/ZX-Linux-ARM64-v7.0.0.apk
+            dist/zx-media.tar.xz
+            dist/zx-deploy.tar.xz
+            dist/manifest.json
           generate_release_notes: false

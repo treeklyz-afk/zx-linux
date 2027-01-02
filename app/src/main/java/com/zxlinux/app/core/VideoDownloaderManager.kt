@@ -129,7 +129,8 @@ class VideoDownloaderManager(
 
     fun refreshReadiness() {
         scope.launch {
-            val ok = File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
+            val ok = File(engine.bootstrap.rootfsDir, "bin/yt-dlp").exists() ||
+                File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
                 File(engine.bootstrap.rootfsDir, "usr/bin/yt-dlp").exists()
             _state.value = _state.value.copy(ytdlpReady = ok)
         }
@@ -205,7 +206,8 @@ class VideoDownloaderManager(
             _state.value = _state.value.copy(error = "Enter a valid http(s) video URL.")
             return
         }
-        val ytOk = File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
+        val ytOk = File(engine.bootstrap.rootfsDir, "bin/yt-dlp").exists() ||
+            File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
             File(engine.bootstrap.rootfsDir, "usr/bin/yt-dlp").exists()
         _state.value = _state.value.copy(
             activeUrl = cleanUrl,
@@ -344,7 +346,8 @@ class VideoDownloaderManager(
             _state.value = _state.value.copy(error = "Invalid video URL.")
             return
         }
-        val ytOk = File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
+        val ytOk = File(engine.bootstrap.rootfsDir, "bin/yt-dlp").exists() ||
+            File(engine.bootstrap.rootfsDir, "usr/local/bin/yt-dlp").exists() ||
             File(engine.bootstrap.rootfsDir, "usr/bin/yt-dlp").exists()
         if (!ytOk) {
             _state.value = _state.value.copy(
