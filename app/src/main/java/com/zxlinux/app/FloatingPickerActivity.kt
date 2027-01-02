@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zxlinux.app.core.VideoDownloaderManager
+import com.zxlinux.app.core.ZXVideoAccessibilityService
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
 

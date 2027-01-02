@@ -287,10 +287,10 @@ fun TerminalScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(TermuxDrawerCard)
-                                    .clickable { engine.prefs.setTerminalFontSize((fontSize - 1f).coerceAtLeast(9f)) }
+                                    .clickable { engine.prefs.setTerminalFontSize((fontSize - 1).coerceAtLeast(9)) }
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
                             )
-                            Text("${fontSize.toInt()}", color = TermuxGreen, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            Text("$fontSize", color = TermuxGreen, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                             Text(
                                 "+",
                                 color = Color.White,
@@ -299,7 +299,7 @@ fun TerminalScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(TermuxDrawerCard)
-                                    .clickable { engine.prefs.setTerminalFontSize((fontSize + 1f).coerceAtMost(22f)) }
+                                    .clickable { engine.prefs.setTerminalFontSize((fontSize + 1).coerceAtMost(22)) }
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
