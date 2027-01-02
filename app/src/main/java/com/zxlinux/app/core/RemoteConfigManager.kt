@@ -42,7 +42,7 @@ data class RemoteAnnouncementState(
 
 data class RemoteFeaturesState(
     val videoDownloader: Boolean = true,
-    val airgorah: Boolean = true,
+    val airgorah: Boolean = false,
     val codeEditor: Boolean = true,
     val mediaPack: Boolean = true,
     val deployPack: Boolean = true,
@@ -50,8 +50,8 @@ data class RemoteFeaturesState(
 )
 
 data class RemoteUpdateState(
-    val latestVersionCode: Int = 12,
-    val latestVersionName: String = "7.0.0",
+    val latestVersionCode: Int = 14,
+    val latestVersionName: String = "8.0.0",
     val apkUrl: String = "",
     val changelog: String = "",
     val forceUpdate: Boolean = false
@@ -59,7 +59,7 @@ data class RemoteUpdateState(
 
 data class RemoteConfigState(
     val loadedFromNetwork: Boolean = false,
-    val version: String = "7.0.0",
+    val version: String = "8.0.0",
     val maintenance: RemoteMaintenanceState = RemoteMaintenanceState(),
     val announcement: RemoteAnnouncementState = RemoteAnnouncementState(),
     val features: RemoteFeaturesState = RemoteFeaturesState(),
@@ -223,19 +223,19 @@ class RemoteConfigManager(private val context: Context) {
                 name = "Media Tools Pack",
                 subtitle = "yt-dlp • ffmpeg • aria2 • python",
                 version = "7.0.0",
-                fileName = "zx-media.tar.xz",
-                url = "$RELEASE_BASE/zx-media.tar.xz",
+                fileName = "zx-media.tar",
+                url = "$RELEASE_BASE/zx-media.tar",
                 sizeBytes = 0L,
                 sha256 = "",
                 tools = listOf("yt-dlp", "ffmpeg", "ffprobe", "aria2c", "python3")
             ),
             RemotePackInfo(
-                id = "deploy",
-                name = "Deploy Tools Pack",
-                subtitle = "cloudflared • gh • git • openssh • python",
-                version = "7.0.0",
-                fileName = "zx-deploy.tar.xz",
-                url = "$RELEASE_BASE/zx-deploy.tar.xz",
+                id = "linux",
+                name = "ZX Linux Core Pack",
+                subtitle = "Termux ARM64 • python • git • ssh • cloudflared • gh",
+                version = "8.0.0",
+                fileName = "zx-linux.tar",
+                url = "$RELEASE_BASE/zx-linux.tar",
                 sizeBytes = 0L,
                 sha256 = "",
                 tools = listOf("cloudflared", "gh", "git", "ssh", "python3", "zx-tunnel", "zx-gh-push")

@@ -71,7 +71,7 @@ object ErrorLogManager {
 
     fun formatAllAsText(): String {
         val header = buildString {
-            appendLine("=== ZX Linux v7.1.0 (Authentic Termux + Smart Floating DL) Error Log ===")
+            appendLine("=== ZX Linux v8.0.0 (Ultra-Light Termux ARM64) Error Log ===")
             appendLine("Time: ${dateFmt.format(Date())}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

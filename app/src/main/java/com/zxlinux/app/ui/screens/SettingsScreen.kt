@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -98,7 +99,8 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onOpenDesktop: () -> Unit,
     onOpenPackHub: () -> Unit,
-    onOpenDeployHub: () -> Unit
+    onOpenDeployHub: () -> Unit,
+    onOpenVideoDownloader: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -125,6 +127,10 @@ fun SettingsScreen(
     var showTerminalSettings by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showGitHubDialog by remember { mutableStateOf(false) }
+    var ghTokenInput by remember { mutableStateOf("") }
+    var ghBusy by remember { mutableStateOf(false) }
+    val ghRepos by githubConnector.repos.collectAsState()
     var showHelpDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showErrorLogs by remember { mutableStateOf(false) }
@@ -177,7 +183,7 @@ fun SettingsScreen(
         }
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
-            title = "zx1.tar Pack Hub",
+            title = "zx-linux.tar Pack Hub",
             subtitle = when {
                 packStatus.isInstalling -> packStatus.message
                 packStatus.updateAvailable -> "Hot-update available (${packStatus.latestTag}) • No APK update!"
@@ -235,11 +241,19 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        SectionLabel("AUTOMATION, TUNNEL & GITHUB")
+        SectionLabel("VIDEO DL, TUNNEL, BOT & GITHUB")
 
         SettingsMenuRow(
+            title = "Floating Video Downloader",
+            subtitle = "1-click ON/OFF • YouTube, IG, IG Lite, TikTok & Browsers",
+            icon = Icons.Rounded.Download,
+            iconTint = ZXColors.Primary,
+            trailingBadge = "Open"
+        ) { onOpenVideoDownloader() }
+        Spacer(modifier = Modifier.height(7.dp))
+        SettingsMenuRow(
             title = "Telegram Bot Polling",
-            subtitle = if (packStatus.installed) "Manage bot.py in Deploy Hub" else "Install zx1.tar to unlock",
+            subtitle = if (packStatus.installed) "Token + choose or create bot.py" else "Install zx-linux.tar to unlock",
             icon = if (packStatus.installed) Icons.Rounded.SmartToy else Icons.Rounded.Lock,
             iconTint = if (packStatus.installed) Color(0xFF229ED9) else ZXColors.Amber,
             trailingBadge = when {
@@ -252,7 +266,7 @@ fun SettingsScreen(
         SettingsMenuRow(
             title = "Cloudflared Tunnel",
             subtitle = when {
-                !packStatus.installed -> "Install zx1.tar to unlock"
+                !packStatus.installed -> "Install zx-linux.tar to unlock"
                 tunnelStatus.publicUrl.isNotBlank() -> tunnelStatus.publicUrl
                 else -> "Expose local port with public URL in Deploy Hub"
             },
@@ -267,11 +281,11 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(7.dp))
         SettingsMenuRow(
             title = "GitHub Account",
-            subtitle = if (ghLogin.isNotBlank()) "Connected as @$ghLogin" else "Open Desktop connector to link repos",
+            subtitle = if (ghLogin.isNotBlank()) "Connected as @$ghLogin • ${ghRepos.size} repos" else "Connect GitHub token to manage repos & releases",
             icon = Icons.Rounded.Hub,
             iconTint = Color.White,
             trailingBadge = if (ghLogin.isNotBlank()) "Linked" else "Link"
-        ) { onOpenDesktop() }
+        ) { showGitHubDialog = true; if (ghLogin.isNotBlank()) scope.launch { githubConnector.fetchRepositories() } }
 
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("EDITOR, TERMINAL & POWER")
@@ -307,7 +321,7 @@ fun SettingsScreen(
             onReextractUbuntu()
         }
         Spacer(modifier = Modifier.height(7.dp))
-        SettingsMenuRow("About ZX Linux", "v7.1.0 • Authentic Termux UI & Smart Floating Video DL", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
+        SettingsMenuRow("About ZX Linux", "v8.0.0 • Ultra-Light Termux ARM64 & Settings Hub", icon = Icons.Rounded.Info, iconTint = ZXColors.Amber) {
             showAboutDialog = true
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -425,7 +439,7 @@ fun SettingsScreen(
                     InfoLine("Android", info.androidVersion)
                     InfoLine("Rootfs Size", info.rootfsSize)
                     InfoLine("PRoot", if (info.prootReady) "Ready (ARM64)" else "Unavailable")
-                    InfoLine("zx1.tar Pack", if (packStatus.installed) "v${packStatus.installedVersion.ifBlank { "6.0" }}" else "Locked")
+                    InfoLine("zx-linux.tar Pack", if (packStatus.installed) "v${packStatus.installedVersion.ifBlank { "6.0" }}" else "Locked")
                 }
             },
             confirmButton = { TextButton(onClick = { ubuntuInfo = null }) { Text("Close", color = ZXColors.PrimaryLight) } }
@@ -462,8 +476,8 @@ fun SettingsScreen(
             title = { Text("About ZX Linux", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ZX Linux v6.5.0\nPure Dark • Airgorah WiFi Connect, Floating Video DL & Termux++\n\n" +
-                        "Embedded ZX Linux ARM64 Core with Android-safe PRoot, safe dependency guard (uninstall inside File Manager → PKGs), Termux++ terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`), Mobile Dark Real VS Code, hot-updateable zx1.tar Pack Hub, dedicated Deploy Hub, GitHub Connector, and copyable Error Logs.",
+                    "ZX Linux v8.0.0\nPure Dark • Ultra-Light Termux ARM64\n\n" +
+                        "Embedded ZX Linux ARM64 Core with Android-safe PRoot, safe dependency guard (uninstall inside File Manager → PKGs), Termux++ terminal (`pkg`, `pip`, `npm`, `zx-get`, `clone`, `fix`), Mobile Dark Real VS Code, hot-updateable zx-linux.tar Pack Hub, dedicated Deploy Hub, GitHub Connector, and copyable Error Logs.",
                     color = ZXColors.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
                 )
             },
@@ -478,7 +492,7 @@ fun SettingsScreen(
             title = { Text("Help & Troubleshooting", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "• Pack Hub (zx1.tar): Install once to unlock Real VS Code, Python, Telegram Bots, Cloudflared & Git automation. Future updates ship via zx1.tar without reinstalling the APK!\n\n" +
+                    "• Pack Hub (zx-linux.tar): Install once to unlock Real VS Code, Python, Telegram Bots, Cloudflared & Git automation. Future updates ship via zx-linux.tar without reinstalling the APK!\n\n" +
                         "• Mobile Dark VS Code: Automatically configured with Default Dark Modern, OLED black/orange colors, no Restricted Mode banner, no Copilot right panel, and touch shortcut bar.\n\n" +
                         "• Deploy Hub: Dedicated screen for Background Service, Live Ports, Telegram Bot Polling & Cloudflared public URLs.\n\n" +
                         "• Error Logs: Open Settings → Error Logs to copy exact crash or PRoot messages.",
@@ -509,6 +523,69 @@ fun SettingsScreen(
         )
     }
 }
+
+
+    if (showGitHubDialog) {
+        AlertDialog(
+            onDismissRequest = { showGitHubDialog = false },
+            containerColor = ZXColors.Surface,
+            title = { Text("GitHub Connector", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ghLogin.isNotBlank()) {
+                        Text("Connected as @$ghLogin", color = ZXColors.Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        if (ghRepos.isNotEmpty()) {
+                            Text("Recent Repos (${ghRepos.size}):", color = ZXColors.TextMuted, fontSize = 10.sp)
+                            ghRepos.take(6).forEach { r ->
+                                Text("• ${r.fullName}", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                        TextButton(onClick = {
+                            engine.prefs.clearGitHubAccount()
+                            Toast.makeText(context, "GitHub disconnected", Toast.LENGTH_SHORT).show()
+                        }) { Text("Disconnect", color = ZXColors.Red, fontWeight = FontWeight.Bold) }
+                    } else {
+                        Text("Paste a GitHub Personal Access Token (repo scope) to connect, clone, push & manage releases.", color = ZXColors.TextSecondary, fontSize = 11.sp)
+                        androidx.compose.material3.OutlinedTextField(
+                            value = ghTokenInput,
+                            onValueChange = { ghTokenInput = it },
+                            placeholder = { Text("ghp_...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (ghLogin.isBlank()) {
+                    TextButton(
+                        enabled = !ghBusy && ghTokenInput.isNotBlank(),
+                        onClick = {
+                            ghBusy = true
+                            scope.launch {
+                                val res = githubConnector.connectWithToken(ghTokenInput)
+                                ghBusy = false
+                                res.onSuccess { u ->
+                                    Toast.makeText(context, "Connected @${u.login}!", Toast.LENGTH_SHORT).show()
+                                    ghTokenInput = ""
+                                    githubConnector.fetchRepositories()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, "Failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    ) { Text(if (ghBusy) "Connecting..." else "Connect", color = ZXColors.Primary, fontWeight = FontWeight.Bold) }
+                } else {
+                    TextButton(onClick = { scope.launch { githubConnector.fetchRepositories() } }) {
+                        Text("Refresh", color = ZXColors.PrimaryLight, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGitHubDialog = false }) { Text("Close", color = ZXColors.TextSecondary) }
+            }
+        )
+    }
 
 @Composable
 private fun SectionLabel(text: String) {

@@ -1,6 +1,12 @@
 package com.zxlinux.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,23 +44,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zxlinux.app.R
 import com.zxlinux.app.core.ZxPackManager
 import com.zxlinux.app.core.ZxPackModule
 import com.zxlinux.app.ui.components.ZXCard
 import com.zxlinux.app.ui.theme.ZXColors
 
-/**
- * Modular Termux Pack Hub (v7.0.0).
- * Only TWO clean packs: Media Tools & Deploy Tools.
- * Cached permanently at `/sdcard/ZXLinux/packs/` so reinstalls never re-download!
- */
 @Composable
 fun PackHubScreen(
     zxPackManager: ZxPackManager,
@@ -65,26 +67,22 @@ fun PackHubScreen(
     val context = LocalContext.current
     val status by zxPackManager.status.collectAsState()
 
+    val linuxInstalled = zxPackManager.isPackInstalled("linux")
     val mediaInstalled = zxPackManager.isPackInstalled("media")
-    val deployInstalled = zxPackManager.isPackInstalled("deploy")
+    val linuxCached = zxPackManager.isPackCachedOnSd("linux")
     val mediaCached = zxPackManager.isPackCachedOnSd("media")
-    val deployCached = zxPackManager.isPackCachedOnSd("deploy")
+    val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else true
 
     LaunchedEffect(Unit) {
         zxPackManager.refreshInstalledState()
         zxPackManager.checkForPackUpdate()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ZXColors.Background)
-    ) {
+    Column(modifier = Modifier.fillMaxSize().background(ZXColors.Background)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF0A0A0F))
-                .padding(horizontal = 6.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF0A0A0F)).padding(horizontal = 6.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
@@ -92,8 +90,8 @@ fun PackHubScreen(
             }
             Spacer(Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Modular Pack Hub", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                Text("Media & Deploy • Cached on SDCard", color = ZXColors.TextSecondary, fontSize = 10.sp)
+                Text("ZX Pack Hub", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text("zx-linux.tar & zx-media.tar", color = ZXColors.TextSecondary, fontSize = 10.sp)
             }
             IconButton(onClick = {
                 zxPackManager.refreshInstalledState()
@@ -104,39 +102,58 @@ fun PackHubScreen(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Persistent SDCard Storage Info Banner
+            // Storage Permission Banner (no EPERM ever — falls back automatically!)
             ZXCard(
                 modifier = Modifier.fillMaxWidth(),
-                borderColor = ZXColors.Green.copy(alpha = 0.55f),
-                backgroundColor = Color(0xFF071A14),
+                borderColor = if (hasAllFiles) ZXColors.Green.copy(alpha = 0.55f) else ZXColors.Amber.copy(alpha = 0.55f),
+                backgroundColor = if (hasAllFiles) Color(0xFF071A14) else Color(0xFF1A1407),
                 contentPadding = PaddingValues(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Rounded.SdStorage, null, tint = ZXColors.Green, modifier = Modifier.size(22.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Reinstall-Proof SDCard Cache", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Text(
-                            "Packs save to /sdcard/ZXLinux/packs/ — reinstall the app anytime and install offline with 0 MB re-download.",
-                            color = Color(0xFFA7F3D0),
-                            fontSize = 10.sp
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.SdStorage, null, tint = if (hasAllFiles) ZXColors.Green else ZXColors.Amber, modifier = Modifier.size(22.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (hasAllFiles) "SDCard Persistent Cache ON" else "App Storage Cache Active",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                if (hasAllFiles) "Packs cache at /sdcard/ZXLinux/packs/ (survives reinstall)."
+                                else "Downloads work with zero EPERM error. Grant All Files Access to keep packs after uninstall.",
+                                color = ZXColors.TextSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                    if (!hasAllFiles && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    )
+                                } catch (_: Exception) {
+                                    try {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                    } catch (_: Exception) {}
+                                }
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Grant All Files Access (Optional)", color = ZXColors.Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
 
-            // Live Progress Banner
             if (status.isInstalling) {
-                ZXCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = ZXColors.Primary.copy(alpha = 0.7f),
-                    contentPadding = PaddingValues(12.dp)
-                ) {
+                ZXCard(modifier = Modifier.fillMaxWidth(), borderColor = ZXColors.Primary.copy(alpha = 0.7f), contentPadding = PaddingValues(12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(status.message, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         LinearProgressIndicator(
@@ -152,59 +169,52 @@ fun PackHubScreen(
                     }
                 }
             } else if (!status.error.isNullOrBlank()) {
-                ZXCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = ZXColors.Red.copy(alpha = 0.65f),
-                    contentPadding = PaddingValues(12.dp)
-                ) {
+                ZXCard(modifier = Modifier.fillMaxWidth(), borderColor = ZXColors.Red.copy(alpha = 0.65f), contentPadding = PaddingValues(12.dp)) {
                     Text(status.error!!, color = ZXColors.Red, fontSize = 11.sp)
                 }
             }
 
-            // 1. Media Tools Pack
-            ModularPackCard(
-                title = "Media Tools Pack",
-                subtitle = "yt-dlp • ffmpeg • ffprobe • aria2 • python",
+            // 1. zx-linux.tar (Complete Termux + Deploy + Linux CLI)
+            PackImageCard(
+                imageRes = R.drawable.card_linux_core,
+                title = "ZX Linux Core (zx-linux.tar)",
+                subtitle = "Termux ARM64 • python • git • ssh • cloudflared • gh • jq • nano • zx-fix",
+                cliCmd = "zx-pack install linux",
+                installed = linuxInstalled,
+                cached = linuxCached,
+                busy = status.isInstalling,
+                onAction = {
+                    if (linuxInstalled) {
+                        Toast.makeText(context, "zx-linux.tar already installed!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        zxPackManager.installModularPack("linux")
+                    }
+                }
+            )
+
+            // 2. zx-media.tar (All Latest Media Tools)
+            PackImageCard(
+                imageRes = R.drawable.card_media,
+                title = "ZX Media Tools (zx-media.tar)",
+                subtitle = "Latest yt-dlp • ffmpeg • ffprobe • aria2 • python",
                 cliCmd = "zx-pack install media",
                 installed = mediaInstalled,
                 cached = mediaCached,
                 busy = status.isInstalling,
-                gradient = listOf(Color(0xFF9D174D), Color(0xFFEC4899)),
-                icon = Icons.Rounded.VideoLibrary,
                 onAction = {
                     if (mediaInstalled) {
-                        Toast.makeText(context, "Media Tools already installed!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "zx-media.tar already installed!", Toast.LENGTH_SHORT).show()
                     } else {
                         zxPackManager.installModularPack("media")
                     }
                 }
             )
 
-            // 2. Deploy Tools Pack
-            ModularPackCard(
-                title = "Deploy Tools Pack",
-                subtitle = "cloudflared • gh • git • openssh • python",
-                cliCmd = "zx-pack install deploy",
-                installed = deployInstalled,
-                cached = deployCached,
-                busy = status.isInstalling,
-                gradient = listOf(Color(0xFF0369A1), Color(0xFF38BDF8)),
-                icon = Icons.Rounded.CloudUpload,
-                onAction = {
-                    if (deployInstalled) {
-                        Toast.makeText(context, "Deploy Tools already installed!", Toast.LENGTH_SHORT).show()
-                    } else {
-                        zxPackManager.installModularPack("deploy")
-                    }
-                }
-            )
-
-            // Terminal Quick Commands Card
             ZXCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("INSTALL FROM TERMUX TERMINAL", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("TERMINAL COMMANDS", color = ZXColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "zx-pack install media\nzx-pack install deploy\npkg install python nodejs-lts git",
+                        "zx-pack install linux\nzx-pack install media\nzx-fix\npkg install nodejs-lts clang golang",
                         color = Color(0xFF9BE9A8),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
@@ -216,42 +226,38 @@ fun PackHubScreen(
 }
 
 @Composable
-private fun ModularPackCard(
+private fun PackImageCard(
+    imageRes: Int,
     title: String,
     subtitle: String,
     cliCmd: String,
     installed: Boolean,
     cached: Boolean,
     busy: Boolean,
-    gradient: List<Color>,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
     onAction: () -> Unit
 ) {
     ZXCard(
         modifier = Modifier.fillMaxWidth(),
         borderColor = if (installed) ZXColors.Green.copy(alpha = 0.6f) else ZXColors.CardBorder,
-        contentPadding = PaddingValues(13.dp)
+        contentPadding = PaddingValues(12.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Brush.linearGradient(gradient)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, title, tint = Color.White, modifier = Modifier.size(25.dp))
-                }
+                Image(
+                    painter = painterResource(id = imageRes),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(width = 88.dp, height = 52.dp).clip(RoundedCornerShape(10.dp))
+                )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text(subtitle, color = ZXColors.TextSecondary, fontSize = 10.sp)
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         when {
                             installed -> "Installed & Ready"
-                            cached -> "Cached on SDCard (0 MB download!)"
-                            else -> "Download ~25–30 MB once → SDCard"
+                            cached -> "Cached locally (0 MB download!)"
+                            else -> "One-time download"
                         },
                         color = if (installed) ZXColors.Green else if (cached) ZXColors.Amber else ZXColors.TextMuted,
                         fontSize = 10.sp,
@@ -283,14 +289,7 @@ private fun ModularPackCard(
             ) {
                 Icon(if (installed) Icons.Rounded.CheckCircle else Icons.Rounded.CloudDownload, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    when {
-                        installed -> "Already Installed"
-                        cached -> "Install Offline from SDCard"
-                        else -> "Download & Install"
-                    },
-                    fontWeight = FontWeight.Bold
-                )
+                Text(if (installed) "Already Installed" else if (cached) "Install Offline" else "Download & Install", fontWeight = FontWeight.Bold)
             }
         }
     }

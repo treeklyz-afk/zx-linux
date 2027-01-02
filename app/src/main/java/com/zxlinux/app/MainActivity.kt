@@ -68,7 +68,6 @@ import com.zxlinux.app.ui.components.ExtractionOverlay
 import com.zxlinux.app.ui.components.ZXBottomBar
 import com.zxlinux.app.ui.screens.CodeEditorScreen
 import com.zxlinux.app.ui.screens.DeployHubScreen
-import com.zxlinux.app.ui.screens.DesktopScreen
 import com.zxlinux.app.ui.screens.FilesScreen
 import com.zxlinux.app.ui.screens.HomeScreen
 import com.zxlinux.app.ui.screens.OnboardingScreen
@@ -78,10 +77,8 @@ import com.zxlinux.app.ui.screens.RealVSCodeScreen
 import com.zxlinux.app.ui.screens.SettingsScreen
 import com.zxlinux.app.ui.screens.StorageScreen
 import com.zxlinux.app.ui.screens.TerminalScreen
-import com.zxlinux.app.ui.screens.AirgorahScreen
 import com.zxlinux.app.ui.screens.ToolchainScreen
 import com.zxlinux.app.ui.screens.VideoDownloadScreen
-import com.zxlinux.app.ui.screens.ZXStudioScreen
 import com.zxlinux.app.ui.theme.ZXColors
 import com.zxlinux.app.ui.theme.ZXLinuxTheme
 import androidx.compose.ui.platform.LocalContext
@@ -331,7 +328,7 @@ private fun ZXLinuxRoot(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("ZX Linux", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = ZXColors.TextPrimary)
-                    Text("v7.1.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
+                    Text("v8.0.0 • Termux Native", fontSize = 11.sp, color = ZXColors.Green)
                 }
                 HorizontalDivider(color = ZXColors.Divider)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -446,20 +443,15 @@ private fun ZXLinuxRoot(
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
                         )
-                        SubScreen.AIRGORAH -> AirgorahScreen(
-                            engine = app.engine,
-                            zxPackManager = app.zxPackManager,
-                            onBack = { activeSubScreen = SubScreen.NONE },
-                            onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB }
-                        )
+                        SubScreen.AIRGORAH -> { activeSubScreen = SubScreen.NONE }
                         SubScreen.PACK_HUB -> PackHubScreen(
                             zxPackManager = app.zxPackManager,
                             onBack = { activeSubScreen = SubScreen.NONE },
                             onRunModuleCommand = { mod ->
                                 when (mod.id) {
                                     "vscode" -> activeSubScreen = SubScreen.REAL_VSCODE
-                                    "video" -> activeSubScreen = SubScreen.VIDEO_DOWNLOAD
-                                    "airgorah" -> activeSubScreen = SubScreen.AIRGORAH
+                                    "media" -> activeSubScreen = SubScreen.PACK_HUB
+                                    "linux" -> activeSubScreen = SubScreen.TERMINAL
                                     else -> {
                                         activeSubScreen = SubScreen.TERMINAL
                                         app.termuxSessionManager.sendCommand(mod.command)
@@ -504,10 +496,11 @@ private fun ZXLinuxRoot(
                                     announcementText = if (remoteConfig.announcement.enabled) remoteConfig.announcement.text else "",
                                     announcementUrl = remoteConfig.announcement.actionUrl,
                                     showVideoDownloader = remoteConfig.features.videoDownloader,
-                                    showAirgorah = remoteConfig.features.airgorah,
+                                    showAirgorah = false,
                                     showCodeEditor = remoteConfig.features.codeEditor,
                                     showMediaPack = remoteConfig.features.mediaPack,
                                     showDeployPack = remoteConfig.features.deployPack,
+                                    onOpenSettings = { currentTab = NavTab.SETTINGS },
                                     onQuickToolClick = { tool ->
                                         val gated = tool.id in setOf("vscode", "python3", "cloudflared", "git")
                                         if (gated && !requirePackOrOpenHub(tool.name)) {
@@ -562,7 +555,8 @@ private fun ZXLinuxRoot(
                                     onReplayOnboarding = { app.prefs.setOnboardingCompleted(false) },
                                     onOpenDesktop = { Toast.makeText(context, "Desktop removed in v7.0 (Pure Termux Edition)", Toast.LENGTH_SHORT).show() },
                                     onOpenPackHub = { activeSubScreen = SubScreen.PACK_HUB },
-                                    onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB }
+                                    onOpenDeployHub = { activeSubScreen = SubScreen.DEPLOY_HUB },
+                                    onOpenVideoDownloader = { activeSubScreen = SubScreen.VIDEO_DOWNLOAD }
                                 )
                             }
                         }
@@ -576,7 +570,7 @@ private fun ZXLinuxRoot(
         AlertDialog(
             onDismissRequest = { showProInfoDialog = false },
             containerColor = ZXColors.Surface,
-            title = { Text("ZX Linux v7.1.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("ZX Linux v8.0.0", color = ZXColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Pure Dark • Material Edition:\n\n" +

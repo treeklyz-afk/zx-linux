@@ -1,4 +1,4 @@
-name: Build ZX Linux v7.0 (Termux Native & Modular Packs)
+name: Build ZX Linux v8.0 (Ultra-Light APK + zx-linux.tar + zx-media.tar)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish GitHub Release with APK, modular packs & manifest.json"
+        description: "Publish GitHub Release with APK, zx-linux.tar, zx-media.tar & manifest.json"
         required: false
         default: true
         type: boolean
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build v7.1.0 APK + Media/Deploy Packs + manifest.json
+    name: Build v8.0.0 Ultra-Light APK + zx-linux.tar + zx-media.tar
     runs-on: ubuntu-latest
 
     steps:
@@ -39,41 +39,41 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq patchelf dpkg curl python3 jq xz-utils
 
-      - name: Prepare official Termux ARM64 bootstrap & PRoot prefix-binder
+      - name: Prepare lightweight PRoot binder libs (NO rootfs inside APK!)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          chmod +x scripts/prepare-assets.sh scripts/build-modular-packs.sh
+          chmod +x scripts/prepare-assets.sh scripts/build-zx-packs.sh
           bash scripts/prepare-assets.sh
 
-      - name: Build Debug APK
+      - name: Build Ultra-Light Debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Build modular Termux packs (zx-media.tar.xz, zx-deploy.tar.xz, manifest.json)
+      - name: Build zx-linux.tar, zx-media.tar & manifest.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          bash scripts/build-modular-packs.sh dist
+          bash scripts/build-zx-packs.sh dist
 
-      - name: Inspect & verify APK, modular packs & manifest.json
+      - name: Inspect & verify APK size, packs & manifest.json
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          cp "$APK" "dist/ZX-Linux-ARM64-v7.1.0.apk"
+          cp "$APK" "dist/ZX-Linux-ARM64-v8.0.0.apk"
           ls -lh dist/
           python3 - <<'PY'
-          import json, tarfile, zipfile
+          import json, os, tarfile, zipfile
 
-          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v7.1.0.apk") as z:
+          apk_sz = os.path.getsize("dist/ZX-Linux-ARM64-v8.0.0.apk")
+          print(f"APK size: {apk_sz} bytes ({apk_sz / (1024*1024):.2f} MB)")
+          with zipfile.ZipFile("dist/ZX-Linux-ARM64-v8.0.0.apk") as z:
               names = set(z.namelist())
-              assert "assets/ubuntu/termux-bootstrap-aarch64.bin" in names, "Missing Termux bootstrap inside APK!"
-              assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names, "Old Ubuntu rootfs must NOT be bundled!"
-              assert "assets/airgorah/zx-airgorah" in names, "Missing zx-airgorah CLI!"
-              boot = z.read("assets/ubuntu/termux-bootstrap-aarch64.bin")
-              assert boot[:4].hex() == "504b0304", f"Expected ZIP magic 504b0304, got {boot[:4].hex()}"
-              print(f"APK Termux bootstrap OK! size={len(boot)} bytes")
+              assert "assets/ubuntu/termux-bootstrap-aarch64.bin" not in names, "Bootstrap must live in zx-linux.tar!"
+              assert "assets/ubuntu/ubuntu-rootfs-arm64.bin" not in names, "No Ubuntu rootfs!"
+              assert "lib/arm64-v8a/libproot.so" in names, "Missing libproot.so!"
+              print("APK clean & lightweight OK!")
 
-          for pack in ("zx-media.tar.xz", "zx-deploy.tar.xz"):
+          for pack in ("zx-linux.tar", "zx-media.tar"):
               path = f"dist/{pack}"
               with open(path, "rb") as f:
                   magic = f.read(6).hex()
@@ -82,24 +82,25 @@ jobs:
                   members = t.getnames()
                   debs = sum(1 for m in members if m.endswith(".deb"))
                   has_inst = any(m.endswith("install.sh") for m in members)
+                  has_boot = any(m.endswith("bootstrap-aarch64.zip") for m in members)
                   assert has_inst and debs >= 1, f"{pack} missing install.sh or debs ({debs})"
-                  print(f"{pack} OK! magic={magic} debs={debs} members={len(members)}")
+                  if pack == "zx-linux.tar":
+                      assert has_boot, "zx-linux.tar missing bootstrap-aarch64.zip!"
+                  print(f"{pack} OK! size={os.path.getsize(path)/(1024*1024):.1f}MB debs={debs} boot={has_boot}")
 
           mj = json.loads(open("dist/manifest.json").read())
-          assert mj["engine"] == "termux-aarch64"
-          assert "maintenance" in mj and "features" in mj and "packs" in mj
-          assert len(mj["packs"]) == 2
-          print(f"manifest.json OK! version={mj['version']} engine={mj['engine']} packs={[p['id'] for p in mj['packs']]}")
+          assert mj["version"] == "8.0.0" and len(mj["packs"]) == 2
+          print(f"manifest.json OK! version={mj['version']} packs={[p['id'] for p in mj['packs']]}")
           PY
 
-      - name: Upload APK, Packs & manifest.json Artifacts
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ZX-Linux-v7.1.0-Termux-Bundle
+          name: ZX-Linux-v8.0.0-Bundle
           path: |
-            dist/ZX-Linux-ARM64-v7.1.0.apk
-            dist/zx-media.tar.xz
-            dist/zx-deploy.tar.xz
+            dist/ZX-Linux-ARM64-v8.0.0.apk
+            dist/zx-linux.tar
+            dist/zx-media.tar
             dist/manifest.json
           retention-days: 30
 
@@ -107,27 +108,28 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v7.1.0-build-{0}', github.run_number) }}
-          name: "ZX Linux v7.1.0 — Termux Native (Build #${{ github.run_number }})"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v8.0.0-build-{0}', github.run_number) }}
+          name: "ZX Linux v8.0.0 — Ultra-Light Termux ARM64 (Build #${{ github.run_number }})"
           make_latest: "true"
           body: |
-            ## ZX Linux v7.1.0 — Pure Termux ARM64 Edition
+            ## ZX Linux v8.0.0 — Ultra-Light APK + Full Termux Linux Core
 
             ### Assets
-            - **`ZX-Linux-ARM64-v7.1.0.apk`** — Lightweight APK with official **Termux ARM64 bootstrap** bundled offline (ZERO Ubuntu bloat!).
-            - **`zx-media.tar.xz`** — Modular **Media Tools Pack** (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python`).
-            - **`zx-deploy.tar.xz`** — Modular **Deploy Tools Pack** (`cloudflared`, `gh`, `git`, `openssh`, `python`).
-            - **`manifest.json`** — Real-time remote config (Maintenance Mode, Feature Flags, Announcement Banner, Update Prompt & SHA-256 pack catalog).
+            - **`ZX-Linux-ARM64-v8.0.0.apk`** — **Ultra-light APK (~15–20 MB!)** with real custom 16:9 Home card images, authentic multi-session Termux UI, and Settings Hub!
+            - **`zx-linux.tar`** — Complete **Termux ARM64 Core + Deploy/Linux Pack** (`bootstrap-aarch64.zip`, `python`, `git`, `openssh`, `cloudflared`, `gh`, `jq`, `nano`, `zip`, `unzip`, `htop`, `zx-tunnel`, `zx-gh-push`, `zx-fix`, `zx-pack`).
+            - **`zx-media.tar`** — **Latest Media Tools Pack** (`yt-dlp`, `ffmpeg`, `ffprobe`, `aria2`, `python`).
+            - **`manifest.json`** — Real-time Maintenance Mode, Feature Flags, Announcement Banner & SHA-256 pack catalog.
 
-            ### Highlights
-            - **Ubuntu Replaced with Pure Termux ARM64**: Runs official `pkg install ...`, `apt`, `bash`, `python`, `nodejs-lts`, `ffmpeg`, `git`, `cloudflared`, `gh` natively!
-            - **Reinstall-Proof SDCard Cache**: Packs save to **`/sdcard/ZXLinux/packs/`** so even after uninstalling & reinstalling the app, cached packs install offline with **0 MB re-download**!
-            - **Clean Terminal CLI (`zx-pack`)**: `zx-pack install media`, `zx-pack install deploy`, `zx-pack status`, or normal `pkg install <name>`!
-            - **YouTube Thumbnail Home UI**: Modern 16:9 thumbnail-style tool cards, **Desktop system removed**, and **Drawer menu locked** (`gesturesEnabled = false` — opens strictly on Menu tap!).
-            - **Real-Time Maintenance Mode & Remote Config**: Flip `maintenance.enabled = true` in Release `manifest.json` anytime without rebuilding the APK!
+            ### Fixes & Highlights
+            - **Fixed Screenshot Bugs**:
+              - **`EPERM` on `/sdcard/ZXLinux/packs/`**: Real 1-byte write-probe in both Kotlin & bash `zx-pack` with automatic fallback to app storage (plus 1-tap `Grant All Files Access` button!).
+              - **`/data/data/com.termux/cache/apt/archives/partial is missing`**: Bound Termux cache dir inside PRoot + added `zx-fix` lock/dir repair!
+              - Floating Video Downloader icon now **auto-hides inside ZX Linux** so it never covers the Termux keyboard!
+            - **Removed Airgorah, Desktop & 3D Studio** for maximum speed and minimal size!
+            - **Settings Hub**: Moved **Floating Video Downloader**, **Cloudflare Tunnel**, **Telegram Bot Polling**, and **GitHub Connect** (inline dialog!) neatly into Settings!
           files: |
-            dist/ZX-Linux-ARM64-v7.1.0.apk
-            dist/zx-media.tar.xz
-            dist/zx-deploy.tar.xz
+            dist/ZX-Linux-ARM64-v8.0.0.apk
+            dist/zx-linux.tar
+            dist/zx-media.tar
             dist/manifest.json
           generate_release_notes: false

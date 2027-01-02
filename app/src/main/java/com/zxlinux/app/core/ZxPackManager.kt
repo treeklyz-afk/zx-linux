@@ -23,14 +23,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Clean Modular Termux Pack Manager (v7.0.0).
+ * ZX Linux v8.0.0 — Clean Two-Pack Manager (`zx-linux.tar` & `zx-media.tar`).
  *
- * Replaces the bloated 250 MB `zx1.tar` with two lean, independent Termux ARM64 packs:
- *  - `media`  (`zx-media.tar.xz`)  : yt-dlp, ffmpeg, ffprobe, aria2, python
- *  - `deploy` (`zx-deploy.tar.xz`) : cloudflared, gh, git, openssh, python
- *
- * Packs are cached permanently inside `/sdcard/ZXLinux/packs/` so even after
- * uninstalling and reinstalling the app, they extract locally offline with 0 MB re-downloaded!
+ * Uses `bootstrap.resolveWritablePackDir()` (real 1-byte write test!) so
+ * Android 11+ scoped storage `EPERM (Operation not permitted)` NEVER happens!
  */
 class ZxPackManager(
     private val context: Context,
@@ -40,17 +36,8 @@ class ZxPackManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeJob: Job? = null
 
-    private val sdPacksDir: File
-        get() = engine.bootstrap.persistentPacksDir
-
     private fun packMarker(id: String): File =
         File(engine.bootstrap.rootfsDir, "etc/zx-packs/$id.installed")
-
-    private fun cachedArchive(id: String): File =
-        File(sdPacksDir, "zx-$id.tar.xz")
-
-    private fun fallbackCacheArchive(id: String): File =
-        File(File(context.filesDir, "packs_cache"), "zx-$id.tar.xz")
 
     private val _status = MutableStateFlow(
         ZxPackStatus(
@@ -62,73 +49,56 @@ class ZxPackManager(
     val status: StateFlow<ZxPackStatus> = _status.asStateFlow()
 
     val packUrl: String =
-        "https://github.com/treeklyz-afk/zx-linux/releases/latest/download/zx-media.tar.xz"
+        "https://github.com/treeklyz-afk/zx-linux/releases/latest/download/zx-linux.tar"
 
-    fun isRealVSCodeInstalled(): Boolean {
-        val bin1 = File(engine.bootstrap.rootfsDir, "bin/code-server")
-        val bin2 = File(engine.bootstrap.rootfsDir, "usr/local/lib/code-server/bin/code-server")
-        return bin1.exists() || bin2.exists()
-    }
+    fun isRealVSCodeInstalled(): Boolean = false
 
     fun isPackInstalled(id: String): Boolean {
         return when (id) {
+            "linux", "deploy" -> packMarker("linux").exists() ||
+                (engine.bootstrap.isExtracted() &&
+                    File(engine.bootstrap.rootfsDir, "bin/cloudflared").exists() &&
+                    File(engine.bootstrap.rootfsDir, "bin/git").exists())
             "media" -> packMarker("media").exists() ||
                 (File(engine.bootstrap.rootfsDir, "bin/yt-dlp").exists() &&
                     File(engine.bootstrap.rootfsDir, "bin/ffmpeg").exists())
-            "deploy" -> packMarker("deploy").exists() ||
-                (File(engine.bootstrap.rootfsDir, "bin/cloudflared").exists() &&
-                    File(engine.bootstrap.rootfsDir, "bin/gh").exists())
             else -> packMarker(id).exists()
         }
     }
 
     fun isPackCachedOnSd(id: String): Boolean {
-        val f = cachedArchive(id)
-        return f.exists() && f.length() > 100_000L
+        val realId = if (id == "deploy") "linux" else id
+        return engine.bootstrap.findCachedArchive("zx-$realId.tar") != null
     }
 
     fun isAlreadyInstalled(): Boolean {
-        return isPackInstalled("media") || isPackInstalled("deploy")
+        return isPackInstalled("linux") || isPackInstalled("media")
     }
 
     private fun readInstalledVersion(): String {
-        val m1 = packMarker("media")
-        val m2 = packMarker("deploy")
+        val m1 = packMarker("linux")
+        val m2 = packMarker("media")
         return when {
-            m1.exists() -> m1.readText().substringAfter("=").trim().ifBlank { "7.0.0" }
-            m2.exists() -> m2.readText().substringAfter("=").trim().ifBlank { "7.0.0" }
+            m1.exists() -> m1.readText().substringAfter("=").trim().ifBlank { "8.0.0" }
+            m2.exists() -> m2.readText().substringAfter("=").trim().ifBlank { "8.0.0" }
             else -> ""
         }
     }
 
     private fun buildModulesList(): List<ZxPackModule> = listOf(
         ZxPackModule(
+            id = "linux",
+            name = "ZX Linux Core Pack",
+            description = "Termux ARM64 • python • git • ssh • cloudflared • gh • zx-fix",
+            command = "zx-pack install linux",
+            category = "Core"
+        ),
+        ZxPackModule(
             id = "media",
-            name = "Media Tools Pack",
-            description = "yt-dlp, ffmpeg, ffprobe, aria2 & python (SDCard cached)",
+            name = "ZX Media Tools Pack",
+            description = "Latest yt-dlp • ffmpeg • ffprobe • aria2 • python",
             command = "zx-pack install media",
             category = "Media"
-        ),
-        ZxPackModule(
-            id = "deploy",
-            name = "Deploy Tools Pack",
-            description = "cloudflared tunnel, GitHub CLI (gh), git, ssh & python",
-            command = "zx-pack install deploy",
-            category = "Deploy"
-        ),
-        ZxPackModule(
-            id = "video",
-            name = "Floating Video Downloader",
-            description = "Download YouTube, IG & Reels directly to /sdcard/Download",
-            command = "yt-dlp --version",
-            category = "Video"
-        ),
-        ZxPackModule(
-            id = "airgorah",
-            name = "Airgorah WiFi Connect",
-            description = "Live WiFi scanner, Connect & security audit report",
-            command = "zx-airgorah status",
-            category = "Network"
         )
     )
 
@@ -136,7 +106,7 @@ class ZxPackManager(
         val inst = isAlreadyInstalled()
         _status.value = _status.value.copy(
             installed = inst,
-            installedVersion = if (inst) readInstalledVersion().ifBlank { "7.0.0" } else "",
+            installedVersion = if (inst) readInstalledVersion().ifBlank { "8.0.0" } else "",
             modules = buildModulesList()
         )
         prefs.setZxPackInstalled(inst)
@@ -150,11 +120,11 @@ class ZxPackManager(
                     connectTimeout = 8000
                     readTimeout = 8000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "ZXLinux/7.0")
+                    setRequestProperty("User-Agent", "ZXLinux/8.0")
                 }
                 if (conn.responseCode in 200..299) {
                     val body = conn.inputStream.bufferedReader().readText()
-                    val ver = Regex(""""version"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: "7.0.0"
+                    val ver = Regex(""""version"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: "8.0.0"
                     val cur = readInstalledVersion()
                     _status.value = _status.value.copy(
                         checkingUpdate = false,
@@ -171,25 +141,43 @@ class ZxPackManager(
         }
     }
 
-    fun ensureMobileDarkVSCodeConfig() {
-        // Legacy compatibility no-op (v7.0 uses lightweight built-in Code Editor)
-    }
+    fun ensureMobileDarkVSCodeConfig() {}
 
     fun startDownloadAndInstall(customUrl: String = packUrl, forceReinstall: Boolean = false) {
-        val packId = if (customUrl.contains("deploy")) "deploy" else "media"
-        installModularPack(packId, customUrl, forceReinstall)
+        val id = if (customUrl.contains("media")) "media" else "linux"
+        installModularPack(id, customUrl, forceReinstall)
     }
 
-    fun installModularPack(packId: String, customUrl: String? = null, forceReinstall: Boolean = false) {
+    fun installModularPack(rawPackId: String, customUrl: String? = null, forceReinstall: Boolean = false) {
+        val packId = if (rawPackId == "deploy") "linux" else rawPackId
         if (_status.value.isInstalling) return
         if (!forceReinstall && isPackInstalled(packId)) {
-            _status.value = _status.value.copy(message = "$packId pack already installed!")
+            _status.value = _status.value.copy(message = "zx-$packId.tar already installed!")
             return
         }
         val url = customUrl?.takeIf { it.isNotBlank() }
-            ?: "https://github.com/treeklyz-afk/zx-linux/releases/latest/download/zx-$packId.tar.xz"
+            ?: "https://github.com/treeklyz-afk/zx-linux/releases/latest/download/zx-$packId.tar"
 
         activeJob = scope.launch {
+            if (packId == "linux" && !engine.bootstrap.isExtracted()) {
+                _status.value = _status.value.copy(
+                    isInstalling = true,
+                    progress = 0.2f,
+                    message = "Installing ZX Linux Core (Termux ARM64)...",
+                    error = null
+                )
+                val ok = engine.bootstrap.extractIfNeeded(force = forceReinstall)
+                refreshInstalledState()
+                _status.value = _status.value.copy(
+                    isInstalling = false,
+                    progress = if (ok) 1f else 0f,
+                    installed = ok,
+                    installedVersion = if (ok) "8.0.0" else "",
+                    message = if (ok) "zx-linux.tar installed!" else "Install failed",
+                    error = if (ok) null else engine.bootstrap.status.value.detailText
+                )
+                return@launch
+            }
             runInstallPack(packId, url)
         }
     }
@@ -197,61 +185,49 @@ class ZxPackManager(
     fun cancelDownload() {
         activeJob?.cancel()
         activeJob = null
-        _status.value = _status.value.copy(
-            isInstalling = false,
-            progress = 0f,
-            message = "Cancelled",
-            speedText = ""
-        )
+        _status.value = _status.value.copy(isInstalling = false, progress = 0f, message = "Cancelled", speedText = "")
     }
 
     private suspend fun runInstallPack(packId: String, url: String): Boolean {
         return try {
-            val targetArchive = try {
-                sdPacksDir.mkdirs()
-                if (sdPacksDir.canWrite()) cachedArchive(packId) else {
-                    fallbackCacheArchive(packId).apply { parentFile?.mkdirs() }
-                }
-            } catch (_: Exception) {
-                fallbackCacheArchive(packId).apply { parentFile?.mkdirs() }
-            }
-
-            // 1. Check persistent SDCard cache FIRST (zero re-download across reinstalls!)
-            val archiveReady = targetArchive.exists() && targetArchive.length() > 100_000L
-            if (archiveReady) {
+            val fileName = "zx-$packId.tar"
+            var archive = engine.bootstrap.findCachedArchive(fileName)
+            if (archive != null) {
                 _status.value = _status.value.copy(
                     isInstalling = true,
                     progress = 0.45f,
-                    message = "Found cached zx-$packId.tar.xz on SDCard! Installing offline...",
+                    message = "Found cached $fileName! Installing offline...",
                     error = null
                 )
             } else {
+                val writableDir = engine.bootstrap.resolveWritablePackDir()
+                val dst = File(writableDir, fileName)
+                val tmp = File(writableDir, "$fileName.part")
                 _status.value = _status.value.copy(
                     isInstalling = true,
                     progress = 0.04f,
-                    message = "Downloading zx-$packId.tar.xz to /sdcard/ZXLinux/packs...",
+                    message = "Downloading $fileName...",
                     downloadedBytes = 0L,
                     totalBytes = 0L,
                     speedText = "",
                     error = null
                 )
 
-                val tmpFile = File(targetArchive.parentFile, "${targetArchive.name}.part")
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
-                    readTimeout = 30000
+                    readTimeout = 45000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "ZXLinux/7.0")
+                    setRequestProperty("User-Agent", "ZXLinux/8.0")
                 }
                 if (conn.responseCode !in 200..299) {
-                    throw IllegalStateException("HTTP ${conn.responseCode} downloading $packId pack")
+                    throw IllegalStateException("HTTP ${conn.responseCode} downloading $fileName")
                 }
                 val total = conn.contentLengthLong
                 var downloaded = 0L
                 val startMs = System.currentTimeMillis()
                 val buf = ByteArray(64 * 1024)
                 conn.inputStream.use { inp ->
-                    FileOutputStream(tmpFile).use { out ->
+                    FileOutputStream(tmp).use { out ->
                         var r = inp.read(buf)
                         while (r != -1) {
                             out.write(buf, 0, r)
@@ -264,29 +240,29 @@ class ZxPackManager(
                                 downloadedBytes = downloaded,
                                 totalBytes = if (total > 0) total else downloaded,
                                 speedText = "${formatMb(speed)}/s",
-                                message = "Downloading $packId (${formatMb(downloaded.toDouble())}${if (total > 0) " / ${formatMb(total.toDouble())}" else ""})"
+                                message = "Downloading $fileName (${formatMb(downloaded.toDouble())}${if (total > 0) " / ${formatMb(total.toDouble())}" else ""})"
                             )
                             r = inp.read(buf)
                         }
                     }
                 }
                 conn.disconnect()
-                if (targetArchive.exists()) targetArchive.delete()
-                tmpFile.renameTo(targetArchive)
+                if (dst.exists()) dst.delete()
+                tmp.renameTo(dst)
+                archive = dst
             }
 
-            // 2. Extract pack into Termux tmp stage & run install.sh inside Termux prefix
-            _status.value = _status.value.copy(
-                progress = 0.68f,
-                message = "Extracting zx-$packId.tar.xz...",
-                speedText = ""
-            )
+            if (!engine.bootstrap.isExtracted()) {
+                _status.value = _status.value.copy(message = "Install zx-linux.tar first!", isInstalling = false, error = "Install zx-linux.tar first to set up Termux.")
+                return false
+            }
 
+            _status.value = _status.value.copy(progress = 0.7f, message = "Extracting $fileName...", speedText = "")
             val stageDir = File(engine.bootstrap.rootfsDir, "tmp/zxpack_$packId")
             if (stageDir.exists()) stageDir.deleteRecursively()
             stageDir.mkdirs()
 
-            FileInputStream(targetArchive).use { fis ->
+            FileInputStream(archive).use { fis ->
                 XZCompressorInputStream(BufferedInputStream(fis, 64 * 1024)).use { xz ->
                     TarArchiveInputStream(xz).use { tar ->
                         var entry: TarArchiveEntry? = tar.nextEntry
@@ -302,8 +278,7 @@ class ZxPackManager(
                                         try {
                                             if (outFile.exists() || isSymlink(outFile)) outFile.delete()
                                             Os.symlink(entry.linkName, outFile.absolutePath)
-                                        } catch (_: Exception) {
-                                        }
+                                        } catch (_: Exception) {}
                                     }
                                     else -> {
                                         outFile.parentFile?.mkdirs()
@@ -326,28 +301,24 @@ class ZxPackManager(
                 }
             }
 
-            _status.value = _status.value.copy(
-                progress = 0.85f,
-                message = "Installing $packId Termux packages..."
-            )
-            val installOut = engine.runCommandOnce(
+            _status.value = _status.value.copy(progress = 0.86f, message = "Installing $packId Termux packages...")
+            engine.bootstrap.ensureRuntimeHelpers()
+            val out = engine.runCommandOnce(
                 "bash /data/data/com.termux/files/usr/tmp/zxpack_$packId/install.sh 2>&1",
                 UbuntuBootstrap.TERMUX_HOME,
                 180
             )
             try { stageDir.deleteRecursively() } catch (_: Exception) {}
 
-            // Write local marker even if dpkg emitted non-fatal warnings
-            packMarker(packId).apply { parentFile?.mkdirs() }.writeText("$packId=7.0.0\n")
-
+            packMarker(packId).apply { parentFile?.mkdirs() }.writeText("$packId=8.0.0\n")
             refreshInstalledState()
             _status.value = _status.value.copy(
                 isInstalling = false,
                 progress = 1f,
                 installed = true,
-                installedVersion = "7.0.0",
-                message = "$packId Pack installed! (Cached on /sdcard/ZXLinux/packs/)",
-                error = if (installOut.contains("FATAL", ignoreCase = true)) installOut.take(200) else null
+                installedVersion = "8.0.0",
+                message = "$fileName installed & ready!",
+                error = if (out.contains("FATAL", ignoreCase = true)) out.take(200) else null
             )
             true
         } catch (e: Exception) {
@@ -355,7 +326,7 @@ class ZxPackManager(
             _status.value = _status.value.copy(
                 isInstalling = false,
                 progress = 0f,
-                message = "Failed to install $packId pack",
+                message = "Failed to install zx-$packId.tar",
                 error = e.message ?: "Unknown error"
             )
             false
@@ -364,8 +335,8 @@ class ZxPackManager(
 
     suspend fun uninstallPack(): Boolean = withContext(Dispatchers.IO) {
         try {
+            packMarker("linux").delete()
             packMarker("media").delete()
-            packMarker("deploy").delete()
             refreshInstalledState()
             true
         } catch (_: Exception) {

@@ -68,7 +68,7 @@ import com.zxlinux.app.ui.theme.ZXColors
 
 /**
  * Dedicated Deploy, Telegram Bots & Cloudflared Tunnel Screen (`SubScreen.DEPLOY_HUB`).
- * Strictly locked until `zx1.tar` is installed!
+ * Strictly locked until `zx-linux.tar` is installed!
  */
 @Composable
 fun DeployHubScreen(
@@ -113,10 +113,10 @@ fun DeployHubScreen(
                     Icon(Icons.Rounded.Lock, null, tint = ZXColors.Primary, modifier = Modifier.size(56.dp))
                     Text("Deploy Features Locked", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "Python, Telegram Bot Polling, Cloudflared Tunnels & Server Deploy unlock right after installing zx1.tar once.",
+                        "Python, Telegram Bot Polling, Cloudflared Tunnels & Server Deploy unlock right after installing zx-linux.tar once.",
                         color = ZXColors.TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center
                     )
-                    ZXPrimaryButton("Install zx1.tar to Unlock", onOpenPackHub, Modifier.fillMaxWidth())
+                    ZXPrimaryButton("Install zx-linux.tar to Unlock", onOpenPackHub, Modifier.fillMaxWidth())
                 }
             }
             return

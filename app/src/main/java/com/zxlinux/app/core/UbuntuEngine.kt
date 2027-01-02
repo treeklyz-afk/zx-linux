@@ -87,12 +87,16 @@ class UbuntuEngine(
         }
         val resolvedWd = if (workingDir == "/home/zx") tHome else workingDir
 
+        bootstrap.cacheDir.mkdirs()
+        File(bootstrap.cacheDir, "apt/archives/partial").mkdirs()
+
         val cmd = mutableListOf(
             bootstrap.prootBinary.absolutePath,
             "--link2symlink",
             "-b", "${bootstrap.rootfsDir.absolutePath}:$tPrefix",
             "-b", "${bootstrap.homeDir.absolutePath}:$tHome",
             "-b", "${bootstrap.homeDir.absolutePath}:/home/zx",
+            "-b", "${bootstrap.cacheDir.absolutePath}:/data/data/com.termux/cache",
             "-w", resolvedWd
         )
 

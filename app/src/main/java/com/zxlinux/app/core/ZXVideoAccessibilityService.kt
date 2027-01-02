@@ -80,11 +80,16 @@ class ZXVideoAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val ev = event ?: return
         val pkg = ev.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui") return
+        if (pkg == "com.android.systemui") return
 
         val app = applicationContext as? ZXLinuxApp ?: return
         val st = app.videoDownloaderManager.state.value
         if (!st.floatingEnabled) return
+
+        if (pkg == packageName) {
+            FloatingVideoService.setVisible(this, false)
+            return
+        }
 
         if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             lastForegroundPkg = pkg
